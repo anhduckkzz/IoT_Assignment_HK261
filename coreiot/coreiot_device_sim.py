@@ -56,7 +56,7 @@ class SimDevice:
             "temperature": round(random.uniform(27, 33), 1),
             "humidity": round(random.uniform(55, 80), 1),
             "gas": round(gas),
-            "light": round(random.uniform(200, 900)),
+            "light": round(random.uniform(20, 90)),          # % (0..100), giống firmware
         }
 
     def state_attributes(self) -> dict:

@@ -1,6 +1,6 @@
 # CoreIOT (app.coreiot.io)
 
-Cấu hình đã tạo trên CoreIOT cho đồ án:
+Cấu hình trên CoreIOT cho đồ án. Dựng lại trên tài khoản mới: đăng nhập app.coreiot.io, mở Console (F12), dán nội dung `setup_coreiot.js` rồi Enter.
 
 | Thành phần | Tên | Vai trò |
 |---|---|---|
@@ -9,13 +9,13 @@ Cấu hình đã tạo trên CoreIOT cho đồ án:
 | Rule chain | `IoT_Assignment_RuleChain` | Lưu dữ liệu, gas vượt ngưỡng thì gửi RPC `setStateFAN` (T12), có vùng trễ 100 |
 | Dashboard | `IoT_Assignment_HERA Dashboard` | 4 thẻ giá trị, 2 biểu đồ, 4 công tắc, bảng cảnh báo (T11) |
 
-Shared attributes của device: `gas_threshold` (600), `temp_threshold` (35), `auto_mode` (true), `telemetry_interval_ms` (5000).
+Shared attributes của device: `gas_threshold` (600), `temp_threshold` (35), `auto_mode` (true), `telemetry_interval_ms` (5000), `rgb_color` (#FFFFFF).
 
 Alarm: Gas vượt ngưỡng (Critical, theo `gas_threshold`), Nhiệt độ cao (Major, theo `temp_threshold`), Độ ẩm thấp (Warning, dưới 30 %).
 
 ## Giao thức thiết bị
 
-- Telemetry: `v1/devices/me/telemetry` với `temperature`, `humidity`, `gas`, `light`
+- Telemetry: `v1/devices/me/telemetry` với `temperature` (°C), `humidity` (%), `gas` (ppm), `light` (% 0..100)
 - RPC xuống: `setStateFAN`, `setStateRELAY`, `setStateRGB` (params true/false), `getState*`
 - Sau khi đổi trạng thái, thiết bị gửi client attribute `fan_state`, `relay_state`, `rgb_state`
 
