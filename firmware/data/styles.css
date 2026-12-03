@@ -1,0 +1,193 @@
+:root {
+	--bg-color: #f8f5e9;
+	--primary-color: #3a7d44;
+	--primary-hover: #2f6637;
+	--primary-soft: #e8f5e9;
+	--accent-color: #df6d14;
+	--accent-soft: #fed7aa;
+	--card-bg: #ffffff;
+	--text-main: #333333;
+	--text-muted: #888888;
+	--border-color: #e2ded1;
+	--surface-muted: #fbfaf4;
+	--radius-lg: 8px;
+	--radius-md: 8px;
+	--shadow-soft: 0 10px 25px rgba(51, 51, 51, 0.06);
+}
+
+* {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+	font-family:
+		-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+input,
+button {
+	font-family: inherit;
+}
+
+body {
+	background-color: var(--bg-color);
+	color: var(--text-main);
+	line-height: 1.5;
+	display: flex;
+	justify-content: center;
+	min-height: 100vh;
+	overflow-x: hidden;
+	padding: 32px 20px;
+}
+
+/* --- Khung Container chính --- */
+.container {
+	width: 100%;
+	max-width: 1120px;
+	margin: 0 auto;
+	transition: transform 0.3s ease;
+}
+
+header {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	position: relative;
+	margin-bottom: 26px;
+}
+
+.header-titles {
+	text-align: left;
+}
+
+h1 {
+	font-size: clamp(1.8rem, 4vw, 2.5rem);
+	font-weight: 700;
+	letter-spacing: 0;
+	margin-bottom: 6px;
+	line-height: 1.12;
+}
+
+.subtitle {
+	color: var(--text-muted);
+	font-size: 0.98rem;
+}
+
+/* --- Status Label --- */
+.status {
+	display: inline-block;
+	padding: 7px 14px;
+	border-radius: 999px;
+	font-size: 0.8rem;
+	font-weight: 600;
+	margin-top: 12px;
+	text-transform: uppercase;
+}
+.status.connected {
+	background-color: var(--primary-soft);
+	color: var(--primary-color);
+	border: 1px solid rgba(58, 125, 68, 0.24);
+}
+.status.disconnected {
+	background-color: var(--accent-soft);
+	color: var(--accent-color);
+	border: 1px solid rgba(223, 109, 20, 0.24);
+}
+
+/* --- Form --- */
+.layout-grid {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 18px;
+	margin-bottom: 18px;
+}
+@media (min-width: 768px) {
+	.layout-grid {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+.card {
+	background: var(--card-bg);
+	border-radius: var(--radius-lg);
+	box-shadow: var(--shadow-soft);
+	border: 1px solid var(--border-color);
+	height: 100%;
+}
+.card-header {
+	padding: 20px 25px 15px 25px;
+	border-bottom: 1px solid var(--border-color);
+}
+.card-header h2 {
+	font-size: 1.2rem;
+	font-weight: 600;
+}
+.card-body {
+	padding: 25px;
+}
+.form-group {
+	margin-bottom: 20px;
+}
+.form-row {
+	display: flex;
+	gap: 20px;
+}
+.form-row .form-group {
+	flex: 1;
+}
+@media (max-width: 640px) {
+	body {
+		padding: 28px 16px;
+	}
+
+	.form-row {
+		flex-direction: column;
+		gap: 0;
+	}
+}
+label {
+	display: block;
+	font-size: 0.9rem;
+	font-weight: 600;
+	margin-bottom: 8px;
+	color: var(--text-main);
+}
+.input-field {
+	width: 100%;
+	padding: 14px 16px;
+	background-color: var(--surface-muted);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	font-size: 1rem;
+	transition: all 0.2s;
+	color: var(--text-main);
+}
+.input-field::placeholder {
+	color: var(--text-muted);
+}
+.input-field:focus {
+	outline: none;
+	background-color: #ffffff;
+	border-color: var(--primary-color);
+	box-shadow: 0 0 0 3px rgba(58, 125, 68, 0.15);
+}
+
+/* --- Nút Submit --- */
+.btn {
+	width: 100%;
+	padding: 18px;
+	border: none;
+	border-radius: var(--radius-md);
+	font-size: 1.1rem;
+	font-weight: 600;
+	cursor: pointer;
+	letter-spacing: 0;
+	transition: all 0.2s ease;
+}
+.primary-btn {
+	background-color: var(--primary-color);
+	color: #ffffff;
+}
+.primary-btn:hover {
+	background-color: var(--primary-hover);
+	transform: translateY(-1px);
+	box-shadow: 0 8px 18px rgba(58, 125, 68, 0.22);
+}
