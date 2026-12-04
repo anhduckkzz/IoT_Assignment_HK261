@@ -25,13 +25,14 @@ IoT_Assignment_HK261/
 ├── voice/                      # An Lộc (Khánh Vy làm giúp), N02
 │   └── voice_control.py
 ├── ai/                         # Khánh Vy (T09, N01)
-│   ├── HERA/                   # trợ lý LLM, phân tích dữ liệu, API cổng 3002
+│   ├── HERA/                   # trợ lý LLM, AI phát hiện sự kiện, API cổng 3002 (không database)
+│   │   └── models/             # mô hình đã train (anomaly_iforest.joblib)
+│   ├── ml/                     # sinh dữ liệu mock, train/đánh giá, xuất dữ liệu CoreIOT, phát lại để demo
 │   ├── evaluation/
 │   ├── requirements.txt
 │   └── .env.example
 ├── webapp/                     # Khánh Vy (T10, N06)
-│   ├── frontend/               # React dashboard
-│   └── backend/                # Express + MongoDB, cổng 3001
+│   └── frontend/               # React dashboard phụ, lấy dữ liệu từ HERA API, không đăng nhập
 ├── docs/
 │   ├── folder-structure.md
 │   ├── report/

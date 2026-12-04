@@ -21,3 +21,6 @@ dist/
 # Python tooling
 .ruff_cache/
 .pytest_cache/
+
+# Generated training data (python ai/ml/generate_mock_data.py, fixed seed)
+ai/ml/data/

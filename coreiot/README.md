@@ -20,8 +20,9 @@ AI trên PC (`ai/HERA`) gửi JSON vào topic local `hera/ai/result`; `coreiot_g
 | Key | Ý nghĩa |
 |---|---|
 | `ai_status` | `normal`, `warning`, `critical` |
-| `ai_event` | `gas_leak`, `high_temperature`, `low_humidity`, `sudden_change`, `low_light`, `normal`... |
+| `ai_event` | `high_temperature`, `ml_anomaly`, `low_humidity`, `normal`... |
 | `ai_score` | điểm bất thường 0..1 |
+| `ai_ml_score` | điểm của mô hình học máy 0..1 (xem `ai/ml/README.md`) |
 | `ai_message`, `ai_detail` | mô tả tiếng Việt |
 
 Dashboard đã dựng trước khi có phần này: vào dashboard > Edit > Add widget > Cards > Value card, chọn device `IoT_Assignment_HERA`, key `ai_status` (lặp lại cho `ai_event`, `ai_score`, `ai_message`). Alarm AI: Device profiles > `IoT_Assignment_Profile` > Alarm rules > thêm rule `ai_score >= 0.8`.
@@ -33,7 +34,7 @@ Alarm chỉ hiện trên dashboard. Để có thông báo (web/email), cấu hì
 1. Notification center > Recipients > Add: chọn "Platform users", nhóm "Tenant administrators" (hoặc nhập email).
 2. Notification center > Templates > Add, loại **Alarm**, kênh **Web** (+ **Email** nếu tài khoản cho gửi mail). Nội dung ví dụ: `${alarmType}: ${alarmSeverity} trên ${alarmOriginatorName}`.
 3. Notification center > Rules > Add, trigger **Alarm**, lọc theo device profile `IoT_Assignment_Profile`, các mức Critical/Major/Warning, chọn template và recipients ở trên.
-4. Thử: chạy `python coreiot/coreiot_device_sim.py --gas-spike` (hoặc thổi gas vào MQ2), chuông thông báo trên CoreIOT sẽ báo "Gas vượt ngưỡng".
+4. Thử: hơ nóng DHT20 (hoặc gửi telemetry `temperature` > 35 bằng sim), chuông thông báo trên CoreIOT sẽ báo "Nhiệt độ cao". Alarm "AI phát hiện bất thường" thử bằng `python ai/ml/replay_telemetry.py --anomaly any` qua gateway.
 
 ### Mô hình gateway (T08)
 
@@ -58,6 +59,6 @@ python coreiot/coreiot_device_sim.py --gas-spike
 python gateway/broker/broker.py
 python coreiot/coreiot_gateway.py --local-host 127.0.0.1 --local-port 1883
 
-# Sim nối vào broker local thay vì CoreIOT (để thử gateway)
-COREIOT_HOST=127.0.0.1 python coreiot/coreiot_device_sim.py --gas-spike
+# Thử gateway không cần board: phát lại dữ liệu mock vào broker local
+python ai/ml/replay_telemetry.py
 ```
