@@ -12,3 +12,12 @@ venv/
 # PlatformIO
 .pio/
 .vscode/
+
+# Node / frontend build
+node_modules/
+dist/
+*.log
+
+# Python tooling
+.ruff_cache/
+.pytest_cache/
