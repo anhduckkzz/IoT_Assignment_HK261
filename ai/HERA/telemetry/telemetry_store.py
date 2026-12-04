@@ -1,4 +1,4 @@
-"""MongoDB-backed telemetry history reader for runtime anomaly analysis."""
+"""Telemetry window summaries for the assistant, read from the in-memory history."""
 
 from __future__ import annotations
 
@@ -6,23 +6,16 @@ from datetime import UTC, datetime, timedelta
 from statistics import mean
 from typing import Any
 
-from memory.mongo_client import MongoMemoryClient
-from pymongo.errors import PyMongoError
+from telemetry.history import TelemetryHistory
 
 
 class TelemetryStore:
-	"""Reads recent telemetry_points and computes lightweight runtime summaries."""
+	"""Reads recent points from TelemetryHistory and computes runtime summaries."""
 
-	def __init__(
-		self,
-		mongo: MongoMemoryClient,
-		*,
-		collection_name: str = "telemetry_points",
-		device_id: str = "device_0001",
-	) -> None:
-		self.mongo = mongo
-		self.collection_name = collection_name
-		self.device_id = device_id
+	SOURCE = "memory.telemetry_history"
+
+	def __init__(self, history: TelemetryHistory) -> None:
+		self.history = history
 
 	def recent_summary(
 		self,
@@ -31,30 +24,14 @@ class TelemetryStore:
 		window_minutes: int,
 		limit: int,
 	) -> dict[str, Any]:
-		collection = self.mongo.collection(self.collection_name)
-		if collection is None:
-			return {
-				"available": False,
-				"reason": "mongo_unavailable",
-				"source": f"mongodb.{self.collection_name}",
-			}
-
 		cutoff = datetime.now(UTC) - timedelta(minutes=window_minutes)
-		base_filter: dict[str, Any] = {
-			"metadata.device_id": self.device_id,
-			"recorded_at": {"$gte": cutoff},
-		}
-		points, scope = self._find_recent_points(
-			collection,
-			base_filter,
-			user_id=user_id,
-			limit=limit,
-		)
+		points = self.history.window(since=cutoff, limit=limit)
+		scope = "device"
 		if not points:
 			return {
 				"available": True,
 				"reason": "no_recent_telemetry",
-				"source": f"mongodb.{self.collection_name}",
+				"source": self.SOURCE,
 				"scope": scope,
 				"window_minutes": window_minutes,
 				"point_limit": limit,
@@ -76,31 +53,15 @@ class TelemetryStore:
 		window_seconds: int,
 		limit: int,
 	) -> dict[str, Any]:
-		collection = self.mongo.collection(self.collection_name)
-		if collection is None:
-			return {
-				"available": False,
-				"reason": "mongo_unavailable",
-				"source": f"mongodb.{self.collection_name}",
-			}
-
 		window_seconds = max(1, int(window_seconds))
 		cutoff = datetime.now(UTC) - timedelta(seconds=window_seconds)
-		base_filter: dict[str, Any] = {
-			"metadata.device_id": self.device_id,
-			"recorded_at": {"$gte": cutoff},
-		}
-		points, scope = self._find_recent_points(
-			collection,
-			base_filter,
-			user_id=user_id,
-			limit=limit,
-		)
+		points = self.history.window(since=cutoff, limit=limit)
+		scope = "device"
 		if not points:
 			return {
 				"available": True,
 				"reason": "no_recent_telemetry",
-				"source": f"mongodb.{self.collection_name}",
+				"source": self.SOURCE,
 				"scope": scope,
 				"window_seconds": window_seconds,
 				"point_limit": limit,
@@ -127,7 +88,7 @@ class TelemetryStore:
 		return {
 			"available": True,
 			"reason": "ok",
-			"source": f"mongodb.{self.collection_name}",
+			"source": self.SOURCE,
 			"scope": scope,
 			window_key: window_value,
 			"point_limit": limit,
@@ -141,47 +102,6 @@ class TelemetryStore:
 			"anomaly_events": self._anomaly_events(points),
 			"stream": self._stream_summary(points),
 		}
-
-	def _find_recent_points(
-		self,
-		collection,
-		base_filter: dict[str, Any],
-		*,
-		user_id: str | None,
-		limit: int,
-	) -> tuple[list[dict[str, Any]], str]:
-		if user_id:
-			user_filter = {**base_filter, "metadata.user_id": user_id}
-			points = self._query(collection, user_filter, limit)
-			if points:
-				return points, "user_device"
-
-		points = self._query(collection, base_filter, limit)
-		return points, "device_fallback"
-
-	@staticmethod
-	def _query(
-		collection, query_filter: dict[str, Any], limit: int
-	) -> list[dict[str, Any]]:
-		try:
-			docs = list(
-				collection.find(
-					query_filter,
-					{
-						"_id": 0,
-						"recorded_at": 1,
-						"last_seen_at": 1,
-						"metadata": 1,
-						"sensors": 1,
-						"network": 1,
-					},
-				)
-				.sort("recorded_at", -1)
-				.limit(limit)
-			)
-		except PyMongoError:
-			return []
-		return list(reversed(docs))
 
 	@staticmethod
 	def _sensor_value(sensors: dict[str, Any], field: str) -> Any:

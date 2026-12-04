@@ -5,8 +5,6 @@ import threading
 from pathlib import Path
 
 from dotenv import load_dotenv
-from pymongo import MongoClient
-from pymongo.errors import PyMongoError
 
 from core.logger import log_hera
 
@@ -50,7 +48,23 @@ def deep_merge(default: dict, override: dict) -> dict:
 
 
 def env_to_settings() -> dict:
-	return {}
+	"""Provider and model names from .env (LLM_PROVIDER, OLLAMA_*_MODEL, ...)."""
+	settings: dict = {"models": {"ollama": {}, "openrouter": {}}}
+	provider = (os.getenv("LLM_PROVIDER") or "").strip().lower()
+	if provider in {"ollama", "openrouter"}:
+		settings["provider"] = provider
+	env_names = {
+		"orchestratorModel": "ORCHESTRATOR_MODEL",
+		"deviceControlModel": "DEVICE_CONTROL_MODEL",
+		"sensorAnalysisModel": "SENSOR_ANALYSIS_MODEL",
+		"anomalyExpertModel": "ANOMALY_EXPERT_MODEL",
+	}
+	for prov in ("ollama", "openrouter"):
+		for field, suffix in env_names.items():
+			value = os.getenv(f"{prov.upper()}_{suffix}")
+			if value:
+				settings["models"][prov][field] = value.strip()
+	return settings
 
 
 def prune_settings(settings: dict) -> dict:
@@ -75,79 +89,30 @@ def prune_settings(settings: dict) -> dict:
 
 
 class RuntimeSettingsStore:
+	"""Model/provider settings kept in memory (no database).
+
+	Starts from DEFAULT_SETTINGS + .env and can be changed at runtime through
+	PUT /api/settings/models; changes last until the API restarts.
+	"""
+
 	def __init__(self) -> None:
 		root_env_path = Path(__file__).resolve().parents[3] / ".env"
 		load_dotenv(dotenv_path=root_env_path)
 		self.lock = threading.Lock()
 		self.cache = deep_merge(DEFAULT_SETTINGS, env_to_settings())
-		self.client: MongoClient | None = None
-		self.collection = None
-		try:
-			mongo_uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-			mongo_db = os.getenv("MONGODB_DB", "HERA")
-			self.client = MongoClient(mongo_uri, serverSelectionTimeoutMS=2000)
-			self.collection = self.client[mongo_db]["model_settings"]
-			self.start_watch_thread()
-		except Exception:
-			self.client = None
-			self.collection = None
-
-	def load_from_db(self) -> dict | None:
-		if self.collection is None:
-			return None
-		try:
-			doc = self.collection.find_one({"_id": "hera_model_settings"})
-		except PyMongoError:
-			# MongoDB not reachable: keep running with .env / default settings
-			log_hera("MongoDB unavailable, using default model settings")
-			self.collection = None
-			return None
-		if not doc:
-			return None
-		return prune_settings(
-			{
-				"provider": doc.get("provider"),
-				"models": doc.get("models", {}),
-			}
-		)
-
-	def start_watch_thread(self) -> None:
-		if self.collection is None:
-			return
-
-		def watch() -> None:
-			try:
-				with self.collection.watch(
-					[{"$match": {"fullDocument._id": "hera_model_settings"}}],
-					full_document="updateLookup",
-				) as stream:
-					for change in stream:
-						full_document = change.get("fullDocument") or {}
-						next_settings = {
-							"provider": full_document.get("provider"),
-							"models": full_document.get("models", {}),
-						}
-						next_settings = prune_settings(next_settings)
-						with self.lock:
-							prev_provider = self.cache.get("provider")
-							self.cache = deep_merge(DEFAULT_SETTINGS, next_settings)
-							current_provider = self.cache.get("provider")
-						if current_provider != prev_provider:
-							log_hera(
-								f"Model provider switched: {prev_provider} → {current_provider}",
-							)
-			except PyMongoError:
-				# Keep runtime resilient if change stream is unavailable.
-				return
-
-		thread = threading.Thread(target=watch, daemon=True)
-		thread.start()
 
 	def get(self) -> dict:
 		with self.lock:
-			latest = self.load_from_db()
-			if latest:
-				self.cache = deep_merge(DEFAULT_SETTINGS, latest)
+			return deep_merge({}, self.cache)
+
+	def update(self, settings: dict) -> dict:
+		"""Apply new provider/models (already pruned) and log a provider switch."""
+		with self.lock:
+			prev_provider = self.cache.get("provider")
+			self.cache = deep_merge(self.cache, prune_settings(settings))
+			current_provider = self.cache.get("provider")
+			if current_provider != prev_provider:
+				log_hera(f"Model provider switched: {prev_provider} → {current_provider}")
 			return deep_merge({}, self.cache)
 
 	def get_provider(self) -> str:
@@ -163,21 +128,7 @@ class RuntimeSettingsStore:
 		return settings["models"].get(provider, {}).get(field, "")
 
 	def refresh_and_log(self) -> dict:
-		"""
-		Force refresh settings from DB and print a switch log immediately
-		when provider changed.
-		"""
-		with self.lock:
-			prev_provider = self.cache.get("provider")
-			latest = self.load_from_db()
-			if latest:
-				self.cache = deep_merge(DEFAULT_SETTINGS, latest)
-			current_provider = self.cache.get("provider")
-			if current_provider != prev_provider:
-				log_hera(
-					f"Model provider switched: {prev_provider} → {current_provider}",
-				)
-			return deep_merge({}, self.cache)
+		return self.get()
 
 
 runtime_settings = RuntimeSettingsStore()

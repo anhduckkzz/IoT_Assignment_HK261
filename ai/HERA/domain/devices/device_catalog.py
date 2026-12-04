@@ -151,8 +151,6 @@ SENSOR_VALUE_SPECS = {
 	"temperature": {"type": "number", "label": "temperature"},
 	"humidity": {"type": "number", "label": "humidity"},
 	"light": {"type": "number", "label": "light"},
-	"gas": {"type": "number", "label": "gas"},
-	"gas_detected": {"type": "bool", "label": "gas detected"},
 }
 
 SENSOR_ALIASES = {
@@ -162,10 +160,6 @@ SENSOR_ALIASES = {
 	"humi": "humidity",
 	"light": "light",
 	"lux": "light",
-	"gas": "gas",
-	"gas_ppm": "gas",
-	"gas_detected": "gas_detected",
-	"gasdetected": "gas_detected",
 }
 
 DEVICE_TOOL_PARAMS = {
@@ -237,21 +231,15 @@ SENSOR_VALUE_TOOL_PARAMS = {
 	"properties": {
 		"sensor": {
 			"type": "string",
-			"enum": ["temperature", "humidity", "light", "gas", "gas_detected"],
+			"enum": ["temperature", "humidity", "light"],
 			"description": (
-				"Simulator sensor value to override. gas_ppm is accepted as "
-				"an alias for gas by the runtime."
+				"Simulator sensor value to override (DHT20 temperature/humidity, light %)."
 			),
 		},
 		"value": {
-			"oneOf": [
-				{"type": "integer"},
-				{"type": "number"},
-				{"type": "boolean"},
-			],
+			"type": "number",
 			"description": (
-				"Numeric value for temperature/humidity/light/gas, or boolean "
-				"for gas_detected."
+				"Numeric value for temperature, humidity or light."
 			),
 		},
 	},

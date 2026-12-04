@@ -1,28 +1,13 @@
-"""Stable user/device profile memory.
-
-Phase 4 only reads this collection. Profile consolidation is intentionally
-deferred so we do not spam durable preferences from every chat turn.
-"""
+"""Stable user profile memory (in RAM, empty by default: the dashboard has no login)."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from pymongo.errors import PyMongoError
-
-from memory.mongo_client import MongoMemoryClient
-
 
 class ProfileStore:
-	def __init__(self, mongo: MongoMemoryClient) -> None:
-		self.mongo = mongo
+	def __init__(self) -> None:
+		self._profiles: dict[str, dict[str, Any]] = {}
 
 	def get_profile(self, user_id: str) -> dict[str, Any]:
-		collection = self.mongo.collection("user_profiles")
-		if collection is None:
-			return {}
-		try:
-			doc = collection.find_one({"user_id": user_id}, {"_id": 0})
-		except PyMongoError:
-			return {}
-		return doc if isinstance(doc, dict) else {}
+		return dict(self._profiles.get(user_id, {}))

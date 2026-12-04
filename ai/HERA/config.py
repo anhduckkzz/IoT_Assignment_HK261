@@ -120,11 +120,7 @@ MQTT_RPC_REQUEST_TOPIC_PREFIX = os.getenv(
 ).rstrip("/")
 
 
-# ===================== MONGODB =====================
-
-MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-MONGODB_DB = os.getenv("MONGODB_DB", "HERA")
-MONGODB_COLLECTION = os.getenv("MONGODB_COLLECTION", "telemetry_points")
+# ===================== MEMORY (in RAM, no database) =====================
 MEMORY_RECENT_ACTION_LIMIT = env_int("MEMORY_RECENT_ACTION_LIMIT", 8)
 MEMORY_SESSION_TURN_LIMIT = env_int("MEMORY_SESSION_TURN_LIMIT", 40)
 
@@ -139,17 +135,14 @@ NORMAL_TEMP_MAX = env_float("NORMAL_TEMP_MAX", 35.0)
 NORMAL_HUMI_MIN = env_float("NORMAL_HUMI_MIN", 30.0)
 NORMAL_HUMI_MAX = env_float("NORMAL_HUMI_MAX", 80.0)
 
-# Gas (MQ2, ppm) and light (% 0..100), same thresholds as the CoreIOT
-# shared attributes gas_threshold / temp_threshold and the alarm rules.
-GAS_THRESHOLD = env_float("GAS_THRESHOLD", 600.0)
+# Light sensor reports percent (0..100). The board has no gas sensor (MQ2 removed).
 LIGHT_MIN_PERCENT = env_float("LIGHT_MIN_PERCENT", 10.0)
 
-# Gateway AI event detector (T09): rolling window and publish settings.
+# Gateway AI event detector (T09). AI_ZSCORE_ALERT is only used when the
+# trained model (models/anomaly_iforest.joblib, AI_MODEL_PATH) is unavailable.
 AI_RESULT_TOPIC = os.getenv("AI_RESULT_TOPIC", "hera/ai/result")
 AI_PUBLISH_INTERVAL_SECONDS = env_float("AI_PUBLISH_INTERVAL_SECONDS", 10.0)
-AI_WINDOW_SIZE = env_int("AI_WINDOW_SIZE", 60)
 AI_ZSCORE_ALERT = env_float("AI_ZSCORE_ALERT", 3.0)
-WEBAPP_API_BASE_URL = os.getenv("WEBAPP_API_BASE_URL", "http://localhost:3001")
 
 # Anomaly scoring thresholds
 ANOMALY_THRESHOLD = env_float("ANOMALY_THRESHOLD", 0.5)

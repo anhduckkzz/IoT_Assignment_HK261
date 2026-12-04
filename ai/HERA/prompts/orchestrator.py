@@ -26,7 +26,7 @@ Intent labels:
   conversation/action questions, or anything else.
 
 Memory scopes:
-- none: no Mongo memory is needed.
+- none: no stored memory is needed.
 - session: needs recent conversation turns.
 - actions: needs recent device action history.
 - profile: needs stable user profile only.

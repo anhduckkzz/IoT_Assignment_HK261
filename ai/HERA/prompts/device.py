@@ -47,7 +47,7 @@ Rules:
   hardware: map "turn up"/"dim to 0" style requests to turn_on/turn_off, and
   use action=unknown if no on/off meaning can be inferred.
 - For set_sensor_value (simulator only), include sensor and value.
-  Supported sensors: temperature, humidity, light, gas, gas_detected.
+  Supported sensors: temperature, humidity, light (the board has no gas sensor).
 - For conditional requests, include a condition object with sensor, operator,
   threshold, and optionally window_seconds for temporal conditions.
 - For multi-action requests, return the first action in top-level fields and
@@ -64,7 +64,7 @@ Output schema:
   "target_type": "light" | "fan" | "relay" | null,
   "property": null,
   "value": number | boolean | string | object | null,
-  "sensor": "temperature" | "humidity" | "light" | "gas" | "gas_detected" | null,
+  "sensor": "temperature" | "humidity" | "light" | null,
   "reference": "none" | "recent_changed_devices",
   "confidence": 0.0-1.0,
   "condition": {
@@ -81,7 +81,7 @@ Output schema:
       "target_type": "light" | "fan" | "relay" | null,
       "property": null,
       "value": number | boolean | string | object | null,
-      "sensor": "temperature" | "humidity" | "light" | "gas" | "gas_detected" | null,
+      "sensor": "temperature" | "humidity" | "light" | null,
       "reference": "none" | "recent_changed_devices",
       "confidence": 0.0-1.0,
       "condition": object | null

@@ -6,9 +6,6 @@ from agents.device_agent import DeviceControlAgent
 from config import (
 	DUCKDUCKGO_SEARCH_REGION,
 	MODE,
-	MONGODB_COLLECTION,
-	MONGODB_DB,
-	MONGODB_URI,
 	MQTT_BROKER,
 	MQTT_PORT,
 	NEWS_CACHE_TTL_SECONDS,
@@ -33,7 +30,7 @@ from core.mqtt_service import MQTTService
 from core.runtime_settings import runtime_settings
 from core.tool_registry import ToolRegistry
 from domain.devices.device_executor import DeviceExecutor
-from memory import MemoryService, MongoMemoryClient
+from memory import MemoryService
 from runtime import (
 	CapabilityRegistry,
 	PolicyEngine,
@@ -89,7 +86,6 @@ def connect_mqtt() -> MQTTService | None:
 	mqtt_svc = MQTTService(
 		broker_address=MQTT_BROKER,
 		port=MQTT_PORT,
-		persist_telemetry=True,
 	)
 	try:
 		mqtt_svc.connect_client_only()
@@ -118,12 +114,8 @@ def build_runtime(mqtt_svc: MQTTService) -> tuple[ToolRegistry, ToolRunner]:
 
 
 def build_memory_service() -> MemoryService:
-	mongo = MongoMemoryClient(MONGODB_URI, MONGODB_DB)
-	if mongo.available:
-		log_memory(f"MongoDB memory enabled: {MONGODB_DB}")
-	else:
-		log_memory("MongoDB unavailable; memory writes disabled")
-	return MemoryService(mongo)
+	log_memory("In-memory conversation memory (no database, cleared on restart)")
+	return MemoryService()
 
 
 def build_web_search_service() -> DuckDuckGoSearchService:
@@ -183,10 +175,8 @@ def build_agents(
 	memory_service: MemoryService,
 ) -> dict:
 	_ = tool_reg
-	telemetry_store = TelemetryStore(
-		memory_service.mongo,
-		collection_name=MONGODB_COLLECTION,
-	)
+	_ = memory_service
+	telemetry_store = TelemetryStore(mqtt_svc.history)
 	read_tool_runner = ReadToolRunner(
 		mqtt_svc,
 		tool_runner.device_executor,

@@ -10,7 +10,6 @@ from config import (
 	ANOMALY_TELEMETRY_POINT_LIMIT,
 	ANOMALY_TELEMETRY_WINDOW_MINUTES,
 	ANOMALY_THRESHOLD,
-	GAS_THRESHOLD,
 	NORMAL_HUMI_MAX,
 	NORMAL_HUMI_MIN,
 	NORMAL_TEMP_MAX,
@@ -71,7 +70,6 @@ def classify_anomaly(sensor: dict, freshness: dict | None = None) -> dict:
 	sensors = sensor.get("sensors", {})
 	temp = sensor_value(sensors, "temperature")
 	humi = sensor_value(sensors, "humidity")
-	gas = sensor_value(sensors, "gas")
 	# sensors.anomaly is filled by the gateway EventDetector (services/event_detector.py)
 	score = sensor_value(sensors, "anomaly")
 	if score is None:
@@ -101,10 +99,6 @@ def classify_anomaly(sensor: dict, freshness: dict | None = None) -> dict:
 	elif humi < NORMAL_HUMI_MIN:
 		anomaly_type = anomaly_type if anomaly_type != "normal" else "low_humid"
 		details.append(f"Humidity is {humi:.1f}% (below {NORMAL_HUMI_MIN:g}%).")
-
-	if isinstance(gas, int | float) and gas >= GAS_THRESHOLD:
-		anomaly_type = "gas_leak"
-		details.insert(0, f"Gas is {gas:.0f} ppm (at or above {GAS_THRESHOLD:g} ppm).")
 
 	if score > ANOMALY_THRESHOLD:
 		severity = "high" if score > ANOMALY_CRITICAL_THRESHOLD else "medium"

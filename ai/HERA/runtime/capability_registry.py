@@ -128,7 +128,7 @@ class CapabilityRegistry:
 					description=(
 						"Override a simulator sensor value through MQTT RPC. "
 						"Use only in simulation mode for temperature, humidity, "
-						"light, gas, or gas_detected."
+						"or light."
 					),
 					parameters=SENSOR_VALUE_TOOL_PARAMS,
 					effect_type="write",

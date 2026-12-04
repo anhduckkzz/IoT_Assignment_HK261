@@ -8,7 +8,6 @@ if str(HERA_DIR) not in sys.path:
 
 import copy
 import json
-import os
 import random
 from datetime import UTC, datetime
 
@@ -25,83 +24,7 @@ from config import (
 	TOPIC_ATTRIBUTES,
 )
 from domain.devices.device_catalog import DEVICE_STATE_ATTRIBUTES
-
-try:
-	import sys as _sys
-	_hera_path = str(Path(__file__).resolve().parents[1])
-	if _hera_path not in _sys.path:
-		_sys.path.insert(0, _hera_path)
-	from core.runtime_settings import runtime_settings as _runtime_settings
-	_SETTINGS_AVAILABLE = True
-except Exception as _e:
-	_SETTINGS_AVAILABLE = False
-	_runtime_settings = None
-
-
-def _env_bool(name: str, default: bool) -> bool:
-	raw = os.getenv(name)
-	if raw is None:
-		return default
-	return raw.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _env_int(name: str, default: int) -> int:
-	raw = os.getenv(name)
-	if raw is None:
-		return default
-	try:
-		return int(raw.strip())
-	except ValueError:
-		return default
-
-
-ENABLE_MONGODB = _env_bool("MQTT_ENABLE_MONGODB", False)
-TELEMETRY_DB_DEBUG = _env_bool("TELEMETRY_DB_DEBUG", False)
-TELEMETRY_BUCKET_SECONDS = max(_env_int("TELEMETRY_BUCKET_SECONDS", 5), 1)
-MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-MONGODB_DB = os.getenv("MONGODB_DB", "HERA")
-MONGODB_COLLECTION = os.getenv("MONGODB_COLLECTION", "telemetry_points")
-
-collection = None
-devices_collection = None
-
-try:
-	from pymongo import MongoClient
-except ImportError:
-	MongoClient = None
-
-
-def connect_mongo_collections():
-	if MongoClient is None:
-		print(
-			"[ WARNING ] Missing 'pymongo' package. "
-			"MQTT will continue to run, only telemetry persistence to MongoDB is disabled."
-		)
-		return None, None
-
-	try:
-		mongo_client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=1500)
-		# Ping to fail-fast if MongoDB is not running locally
-		mongo_client.admin.command("ping")
-		db = mongo_client[MONGODB_DB]
-		return db[MONGODB_COLLECTION], db["devices"]
-	except Exception as e:
-		print(
-			f"[ WARNING ] Cannot connect to MongoDB ({e}). "
-			"MQTT will continue to run, only telemetry persistence to MongoDB is disabled."
-		)
-		return None, None
-
-
-if ENABLE_MONGODB:
-	collection, devices_collection = connect_mongo_collections()
-
-
-def floor_datetime_to_bucket(value: datetime) -> datetime:
-	timestamp = int(value.timestamp())
-	bucket_timestamp = timestamp - (timestamp % TELEMETRY_BUCKET_SECONDS)
-	return datetime.fromtimestamp(bucket_timestamp, tz=UTC)
-
+from telemetry.history import TelemetryHistory
 
 class MQTTManager:
 	def __init__(
@@ -109,27 +32,12 @@ class MQTTManager:
 		broker_address=None,
 		port=None,
 		broker_bind_host=None,
-		*,
-		persist_telemetry: bool | None = None,
 	):
 		self.broker_address = broker_address or MQTT_BROKER
 		self.port = port if port is not None else MQTT_PORT
 		self.broker_bind_host = broker_bind_host or MQTT_BROKER_BIND_HOST
-		self.persist_telemetry = (
-			ENABLE_MONGODB if persist_telemetry is None else bool(persist_telemetry)
-		)
-		self.collection = collection
-		self.devices_collection = devices_collection
-		if self.persist_telemetry and (
-			self.collection is None or self.devices_collection is None
-		):
-			self.collection, self.devices_collection = connect_mongo_collections()
-
-		if self.persist_telemetry and self.collection is None:
-			print(
-				"[ INFO ] Telemetry persistence disabled. "
-				"Application still receives MQTT data normally."
-			)
+		# Telemetry history in RAM (no database): charts, assistant time windows
+		self.history = TelemetryHistory()
 
 		# Initialize Client
 		self.client = mqtt.Client()
@@ -144,7 +52,6 @@ class MQTTManager:
 		# On/off states reported by the firmware as client attributes
 		# (fan_state, relay_state, rgb_state) after each setStateXXX RPC.
 		self.attribute_device_states: dict[str, bool] = {}
-		self.telemetry_insert_count = 0
 		# self.latest_sensor_data = {"temperature": "25"}
 
 	@staticmethod
@@ -205,12 +112,9 @@ class MQTTManager:
 		devices = cls._mapping(payload.get("devices"))
 		sensors = cls._mapping(payload.get("sensors"))
 		dht20 = cls._mapping(cls._first_present(sensors.get("dht20"), sensors.get("dht")))
-		led = cls._mapping(devices.get("led"))
 		neo_led = cls._mapping(cls._first_present(devices.get("neo_led"), devices.get("neo")))
-		ws2812 = cls._mapping(devices.get("ws2812"))
 		relay = cls._mapping(devices.get("relay"))
 		mini_fan = cls._mapping(cls._first_present(devices.get("mini_fan"), devices.get("fan")))
-		gas = cls._mapping(sensors.get("gas"))
 
 		return {
 			"network": {
@@ -228,67 +132,35 @@ class MQTTManager:
 					cls._first_present(network.get("uptime_ms"), payload.get("uptime_ms"))
 				),
 			},
+			# Board actuators: RGB LED, relay, mini fan (on/off). States usually
+			# arrive as client attributes (rgb_state, ...) and are merged in later.
 			"devices": {
-				"led": {
-					**led,
-					"status": cls._bool_value(
-						cls._first_present(
-							led.get("status"),
-							devices.get("led_status"),
-							payload.get("led_state"),
-						)
-					),
-					"brightness": cls._number_value(
-						cls._first_present(
-							led.get("brightness"),
-							devices.get("led_brightness"),
-							payload.get("led_brightness"),
-						)
-					),
-					"voltage": cls._number_value(led.get("voltage")),
-				},
 				"neo_led": {
-					**neo_led,
 					"status": cls._bool_value(
 						cls._first_present(
 							neo_led.get("status"),
 							devices.get("neo_led_status"),
-							payload.get("neo_led_state"),
+							payload.get("rgb_state"),
 						)
 					),
-					"brightness": cls._number_value(
-						cls._first_present(neo_led.get("brightness"), devices.get("strip_brightness"))
-					),
-					"color": cls._first_present(neo_led.get("color"), devices.get("neo_led_color")),
-					"voltage": cls._number_value(neo_led.get("voltage")),
-				},
-				"ws2812": {
-					**ws2812,
-					"status": cls._bool_value(
-						cls._first_present(ws2812.get("status"), devices.get("ws2812_status"))
-					),
-					"brightness": cls._number_value(
-						cls._first_present(ws2812.get("brightness"), devices.get("ws2812_brightness"))
-					),
-					"color": ws2812.get("color"),
-					"voltage": cls._number_value(ws2812.get("voltage")),
 				},
 				"relay": {
-					**relay,
 					"status": cls._bool_value(
-						cls._first_present(relay.get("status"), devices.get("relay_status"))
+						cls._first_present(
+							relay.get("status"),
+							devices.get("relay_status"),
+							payload.get("relay_state"),
+						)
 					),
-					"voltage": cls._number_value(relay.get("voltage")),
 				},
 				"mini_fan": {
-					**mini_fan,
 					"status": cls._bool_value(
-						cls._first_present(mini_fan.get("status"), devices.get("mini_fan_status"))
+						cls._first_present(
+							mini_fan.get("status"),
+							devices.get("mini_fan_status"),
+							payload.get("fan_state"),
+						)
 					),
-					"speed": cls._number_value(
-						cls._first_present(mini_fan.get("speed"), devices.get("fan_speed"))
-					),
-					"voltage": cls._number_value(mini_fan.get("voltage")),
 				},
 			},
 			"sensors": {
@@ -318,29 +190,6 @@ class MQTTManager:
 						cls._first_present(sensors.get("light"), payload.get("light"), payload.get("lux"))
 					),
 					"voltage": cls._number_value(cls._mapping(sensors.get("light")).get("voltage")),
-				},
-				"gas": {
-					**gas,
-					"value": cls._number_value(
-						cls._first_present(
-							gas.get("value"),
-							sensors.get("gas"),
-							sensors.get("gas_ppm"),
-							payload.get("gas_ppm"),
-							payload.get("gasPpm"),
-							payload.get("gas"),
-						)
-					),
-					"detected": cls._bool_value(
-						cls._first_present(
-							gas.get("detected"),
-							gas.get("gas_detected"),
-							sensors.get("gas_detected"),
-							payload.get("gas_detected"),
-							payload.get("gasDetected"),
-						)
-					),
-					"voltage": cls._number_value(gas.get("voltage")),
 				},
 			},
 		}
@@ -372,7 +221,6 @@ class MQTTManager:
 			try:
 				parsed = json.loads(payload)
 				observed_at = datetime.now(UTC)
-				chart_recorded_at = floor_datetime_to_bucket(observed_at)
 				self.latest_sensor_data = self._normalize_sensor_payload(parsed)
 				self._apply_attribute_device_states()
 				for listener in list(self._telemetry_listeners):
@@ -388,54 +236,7 @@ class MQTTManager:
 					"source_kind": "sim" if MODE == "sim" else "real",
 				}
 
-				if (
-					self.persist_telemetry
-					and self.collection is not None
-					and self.devices_collection is not None
-				):
-					try:
-						current_user_id = None
-						try:
-							device_info = self.devices_collection.find_one(
-								{"device_id": "device_0001"}
-							)
-							if device_info:
-								current_user_id = device_info.get("current_user_id")
-						except Exception as e:
-							print(f"[ WARNING ] Could not fetch device owner: {e}")
-
-						doc = {
-							"recorded_at": observed_at,
-							"chart_recorded_at": chart_recorded_at,
-							"metadata": {
-								"device_id": "device_0001",
-								"env_id": "env_0001",
-								"user_id": current_user_id,
-								"telemetry_bucket_seconds": TELEMETRY_BUCKET_SECONDS,
-								"source": "mqtt_manager",
-								"mode": MODE,
-							},
-							**{
-								k: v
-								for k, v in self.latest_sensor_data.items()
-								if v is not None
-							},
-						}
-
-						self.collection.insert_one(doc)
-						self.telemetry_insert_count += 1
-						if TELEMETRY_DB_DEBUG or self.telemetry_insert_count == 1:
-							print(
-								"[ INFO ] [Database] Inserted telemetry "
-								f"#{self.telemetry_insert_count} "
-								f"user_id={current_user_id or 'unclaimed'}"
-							)
-					except Exception as e:
-						print(
-							f"[ WARNING ] MongoDB write failed ({e}). "
-							"MQTT will continue running, telemetry persistence is temporarily disabled."
-						)
-						self.persist_telemetry = False
+				self.history.append(self.latest_sensor_data, recorded_at=observed_at)
 
 			except Exception as e:
 				print("JSON parse error:", e)

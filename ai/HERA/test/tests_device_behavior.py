@@ -1401,29 +1401,59 @@ def test_static_thresholds_are_reported_even_with_low_ml_score() -> None:
 	assert "below" in classification["detail"], classification
 
 
-def test_event_detector_flags_gas_and_sudden_change() -> None:
+def test_event_detector_rules_and_trained_model() -> None:
+	"""Threshold rules plus the trained model (models/anomaly_iforest.joblib)."""
+	from datetime import UTC, datetime, timedelta
+
 	from services.event_detector import EventDetector
 
-	detector = EventDetector(window_size=20)
-	base = {"temperature": 29.0, "humidity": 60.0, "gas": 250.0, "light": 50.0}
-	result = None
-	for _ in range(15):
-		result = detector.update({"sensors": dict(base)})
-	assert result["status"] == "normal", result
+	start = datetime(2026, 12, 4, 3, 0, tzinfo=UTC)  # 10:00 local time
+	base = {"temperature": 29.0, "humidity": 65.0, "light": 70.0}
 
-	gas = detector.update({"sensors": {**base, "gas": 750.0}})
-	assert gas["event"] == "gas_leak" and gas["status"] == "critical", gas
+	def run(detector, samples, offset=0):
+		result = None
+		for i, sensors in enumerate(samples):
+			when = start + timedelta(seconds=5 * (offset + i))
+			result = detector.update({"sensors": sensors}, when=when)
+		return result
 
-	for _ in range(15):
-		detector.update({"sensors": dict(base)})
-	jump = detector.update({"sensors": {**base, "temperature": 33.5}})
-	assert jump["event"] == "sudden_change", jump
+	import random
+
+	rng = random.Random(1)
+
+	def noisy(**override):
+		sample = {
+			"temperature": base["temperature"] + rng.gauss(0, 0.12),
+			"humidity": base["humidity"] + rng.gauss(0, 0.6),
+			"light": base["light"] + rng.gauss(0, 1.5),
+		}
+		sample.update(override)
+		return sample
+
+	detector = EventDetector()
+	assert detector.model is not None, "trained model file missing: run ai/ml/train_anomaly_model.py"
+	normal = run(detector, [noisy() for _ in range(120)])
+	assert normal["status"] == "normal", normal
+	assert normal["ml"]["available"] and not normal["ml"]["flagged"], normal["ml"]
+
+	# rule: temperature above 35 degC
+	hot = run(EventDetector(model=None), [noisy(temperature=37.5)])
+	assert hot["event"] == "high_temperature" and hot["status"] == "warning", hot
+
+	# model: DHT20 stuck (temperature and humidity constant), still inside thresholds
+	stuck = run(detector, [{"temperature": 29.0, "humidity": 65.0, "light": noisy()["light"]} for _ in range(30)], 120)
+	assert stuck["event"] == "ml_anomaly", stuck
+	assert stuck["status"] in {"warning", "critical"}, stuck
+
+	# model: light near 0 % at 10:00 (sensor unplugged), no rule covers this
+	dark = run(EventDetector(), [noisy() for _ in range(120)] + [noisy(light=0.3) for _ in range(6)])
+	assert dark["event"] == "ml_anomaly", dark
 
 	classification = classify_anomaly(
-		{"sensors": {"temperature": 29.0, "humidity": 60.0, "gas": 700.0, "anomaly": 0.9}},
+		{"sensors": {"temperature": 29.0, "humidity": 60.0, "anomaly": 0.9}},
 		{"is_stale": False},
 	)
-	assert classification["type"] == "gas_leak", classification
+	assert classification["type"] == "ml_detected", classification
 
 
 async def main() -> None:
@@ -1455,7 +1485,7 @@ async def main() -> None:
 	test_all_devices_confirmation_policy()
 	await test_adjustable_value_commands_are_not_supported()
 	test_tool_runner_sends_set_state_rpc()
-	test_event_detector_flags_gas_and_sudden_change()
+	test_event_detector_rules_and_trained_model()
 	test_command_is_not_verified_without_readback()
 	test_static_thresholds_are_reported_even_with_low_ml_score()
 	print("device behavior checks passed")

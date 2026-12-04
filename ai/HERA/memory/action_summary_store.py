@@ -1,28 +1,24 @@
-"""Action summary persistence for follow-up control and audit context."""
+"""Action summaries kept in RAM for follow-up control ("turn off what you just turned on")."""
 
 from __future__ import annotations
 
+import threading
+from collections import deque
 from typing import Any
 
-from pymongo import DESCENDING
-from pymongo.errors import PyMongoError
 from schemas import ActionSummary
 
-from memory.mongo_client import MongoMemoryClient
+MAX_SUMMARIES = 500
 
 
 class ActionSummaryStore:
-	def __init__(self, mongo: MongoMemoryClient) -> None:
-		self.mongo = mongo
+	def __init__(self) -> None:
+		self._items: deque = deque(maxlen=MAX_SUMMARIES)
+		self._lock = threading.Lock()
 
 	def insert(self, summary: ActionSummary) -> bool:
-		collection = self.mongo.collection("action_summaries")
-		if collection is None:
-			return False
-		try:
-			collection.insert_one(summary.model_dump(mode="python"))
-		except PyMongoError:
-			return False
+		with self._lock:
+			self._items.append(summary.model_dump(mode="python"))
 		return True
 
 	def recent_for_session(
@@ -31,18 +27,11 @@ class ActionSummaryStore:
 		user_id: str,
 		limit: int,
 	) -> list[dict[str, Any]]:
-		collection = self.mongo.collection("action_summaries")
-		if collection is None:
-			return []
-		try:
-			cursor = (
-				collection.find(
-					{"session_id": session_id, "user_id": user_id},
-					{"_id": 0},
-				)
-				.sort("timestamp", DESCENDING)
-				.limit(limit)
-			)
-			return list(cursor)
-		except PyMongoError:
-			return []
+		with self._lock:
+			matches = [
+				item
+				for item in self._items
+				if item.get("session_id") == session_id and item.get("user_id") == user_id
+			]
+		matches.sort(key=lambda item: item.get("timestamp") or 0, reverse=True)
+		return matches[:limit]

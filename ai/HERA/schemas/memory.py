@@ -1,4 +1,4 @@
-"""Memory write contracts used by later Mongo-backed memory phases."""
+"""Memory write contracts (session turns, action summaries) for the in-memory store."""
 
 from __future__ import annotations
 

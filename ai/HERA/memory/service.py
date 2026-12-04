@@ -16,36 +16,37 @@ from schemas import (
 )
 
 from memory.action_summary_store import ActionSummaryStore
-from memory.mongo_client import MongoMemoryClient
 from memory.profile_store import ProfileStore
 from memory.retrieval_service import RetrievalService
 from memory.session_store import SessionStore
 
 
 class MemoryService:
-	"""Coordinates Mongo-backed memory reads and writes."""
+	"""Coordinates in-memory reads and writes (session turns, action summaries).
+
+	Memory lives in RAM and is cleared when the API restarts (no database).
+	"""
+
+	available = True
 
 	def __init__(
 		self,
-		mongo: MongoMemoryClient,
 		*,
 		recent_action_limit: int = MEMORY_RECENT_ACTION_LIMIT,
 		session_turn_limit: int = MEMORY_SESSION_TURN_LIMIT,
 	) -> None:
-		self.mongo = mongo
-		self.sessions = SessionStore(mongo, turn_limit=session_turn_limit)
-		self.actions = ActionSummaryStore(mongo)
-		self.profiles = ProfileStore(mongo)
+		self.sessions = SessionStore(turn_limit=session_turn_limit)
+		self.actions = ActionSummaryStore()
+		self.profiles = ProfileStore()
 		self.retrieval = RetrievalService(
 			self.sessions,
 			self.actions,
 			self.profiles,
 			recent_action_limit=recent_action_limit,
 		)
-		self._ensure_indexes()
 
 	def retrieve(self, request: IncomingRequest) -> MemoryContext:
-		return self.retrieval.retrieve(request, available=self.mongo.available)
+		return self.retrieval.retrieve(request, available=self.available)
 
 	def retrieve_scoped(
 		self,
@@ -54,7 +55,7 @@ class MemoryService:
 	) -> MemoryContext:
 		return self.retrieval.retrieve(
 			request,
-			available=self.mongo.available,
+			available=self.available,
 			scopes=scopes,
 		)
 
@@ -109,23 +110,6 @@ class MemoryService:
 			if self.actions.insert(summary):
 				written.append(summary)
 		return written
-
-	def _ensure_indexes(self) -> None:
-		self.mongo.ensure_indexes(
-			{
-				"session_threads": [
-					([("session_id", 1), ("user_id", 1)], {"unique": True}),
-					([("updated_at", -1)], {}),
-				],
-				"action_summaries": [
-					([("session_id", 1), ("user_id", 1), ("timestamp", -1)], {}),
-					([("request_id", 1)], {}),
-				],
-				"user_profiles": [
-					([("user_id", 1)], {"unique": True}),
-				],
-			}
-		)
 
 	@staticmethod
 	def _targets_from_result(result: ToolExecutionResult) -> list[str]:

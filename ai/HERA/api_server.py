@@ -26,6 +26,7 @@ from main import (
 	connect_mqtt,
 	load_runtime_settings,
 )
+from dashboard_api import ActivityLogStore, setup_dashboard_routes
 from runtime.execution_context import ExecutionContext
 from services.ai_result_publisher import AiResultPublisher
 from schemas import ToolProposal
@@ -34,9 +35,6 @@ ALLOWED_SENSOR_WRITES = {
 	"temperature",
 	"humidity",
 	"light",
-	"gas",
-	"gas_ppm",
-	"gas_detected",
 }
 
 
@@ -50,9 +48,11 @@ async def cors_middleware(request: web.Request, handler):
 		response = web.Response(status=204)
 	else:
 		response = await handler(request)
+	if response.prepared:  # streaming responses (SSE) set their own headers
+		return response
 	response.headers["Access-Control-Allow-Origin"] = "*"
-	response.headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS"
-	response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+	response.headers["Access-Control-Allow-Methods"] = "GET,POST,PUT,OPTIONS"
+	response.headers["Access-Control-Allow-Headers"] = "Content-Type,Cache-Control,Pragma"
 	return response
 
 
@@ -171,23 +171,8 @@ async def handle_update_model_settings(request: web.Request) -> web.Response:
 	except Exception:
 		return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
 
-	pruned = prune_settings(payload)
-	collection = runtime_settings.collection
-	if collection is None:
-		return web.json_response(
-			{"ok": False, "error": "mongodb_unavailable"},
-			status=503,
-		)
-	try:
-		collection.update_one(
-			{"_id": "hera_model_settings"},
-			{"$set": {"provider": pruned["provider"], "models": pruned["models"]}},
-			upsert=True,
-		)
-	except Exception as exc:
-		return web.json_response({"ok": False, "error": str(exc)}, status=500)
-
-	updated = runtime_settings.refresh_and_log()
+	# Settings live in memory (no database) until the API restarts
+	updated = runtime_settings.update(prune_settings(payload))
 	return web.json_response(
 		jsonable(
 			{
@@ -258,13 +243,7 @@ async def handle_write_sensor_value(request: web.Request) -> web.Response:
 		return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
 
 	value = payload.get("value")
-	if sensor == "gas_detected":
-		if not isinstance(value, bool):
-			return web.json_response(
-				{"ok": False, "error": "gas_detected value must be boolean"},
-				status=400,
-			)
-	elif isinstance(value, bool) or not isinstance(value, int | float):
+	if isinstance(value, bool) or not isinstance(value, int | float):
 		return web.json_response(
 			{"ok": False, "error": "sensor value must be numeric"},
 			status=400,
@@ -426,7 +405,9 @@ def create_app() -> web.Application:
 	app["tool_runner"] = tool_runner
 	app["device_executor"] = tool_runner.device_executor
 	app["orchestrator"] = orchestrator
-	app["ai_publisher"] = AiResultPublisher(mqtt)
+	app["activity_logs"] = ActivityLogStore()
+	app["ai_publisher"] = AiResultPublisher(mqtt, activity_logs=app["activity_logs"])
+	setup_dashboard_routes(app)
 	app.router.add_get("/api/runtime/status", handle_runtime_status)
 	app.router.add_get("/api/ai/latest", handle_ai_latest)
 	app.router.add_get("/api/devices/status", handle_device_status)

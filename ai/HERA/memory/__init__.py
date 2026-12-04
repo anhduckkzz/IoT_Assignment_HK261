@@ -1,9 +1,5 @@
-"""MongoDB-backed structured memory services for HERA."""
+"""In-memory structured memory services for HERA (no database)."""
 
-from memory.mongo_client import MongoMemoryClient
 from memory.service import MemoryService
 
-__all__ = [
-	"MemoryService",
-	"MongoMemoryClient",
-]
+__all__ = ["MemoryService"]

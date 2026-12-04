@@ -7,20 +7,17 @@
   every ``AI_PUBLISH_INTERVAL_SECONDS`` as a heartbeat. The CoreIOT gateway
   (coreiot/coreiot_gateway.py) forwards it as telemetry ``ai_status``,
   ``ai_score``, ``ai_event``, ``ai_message``.
-* When an abnormal event starts, it is also written to the dashboard activity
-  log (webapp backend, N06) so it shows up in the event history.
+* When an abnormal event starts or ends, it is written to the dashboard
+  activity log (in RAM, dashboard_api.ActivityLogStore, N06).
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import threading
 import time
-import urllib.error
-import urllib.request
 
-from config import AI_PUBLISH_INTERVAL_SECONDS, AI_RESULT_TOPIC, WEBAPP_API_BASE_URL
+from config import AI_PUBLISH_INTERVAL_SECONDS, AI_RESULT_TOPIC
 from core.logger import log_hera
 from services.event_detector import EventDetector
 
@@ -29,19 +26,24 @@ SEVERITY_BY_STATUS = {"critical": "danger", "warning": "warning", "normal": "inf
 
 def mqtt_payload(result: dict) -> dict:
 	"""Flat payload: the gateway keeps scalar fields and prefixes them with ai_."""
-	return {
+	ml = result.get("ml") or {}
+	payload = {
 		"status": result.get("status"),
 		"score": result.get("score"),
 		"event": result.get("event"),
 		"message": result.get("message"),
 		"detail": "; ".join(result.get("details") or []),
 	}
+	if ml.get("available") and "score" in ml:
+		payload["ml_score"] = ml["score"]
+	return payload
 
 
 class AiResultPublisher:
-	def __init__(self, mqtt, detector: EventDetector | None = None) -> None:
+	def __init__(self, mqtt, detector: EventDetector | None = None, activity_logs=None) -> None:
 		self.mqtt = mqtt
 		self.detector = detector or EventDetector()
+		self.activity_logs = activity_logs
 		self._last_key: tuple | None = None
 		self._last_publish = 0.0
 		self._lock = threading.Lock()
@@ -62,9 +64,7 @@ class AiResultPublisher:
 			self.publish(result)
 			abnormal = {"warning", "critical"}
 			if result["status"] in abnormal or (previous and previous[0] in abnormal):
-				threading.Thread(
-					target=self._record_activity, args=(result,), daemon=True
-				).start()
+				self._record_activity(result)
 
 	def publish(self, result: dict | None = None) -> None:
 		result = result or self.detector.latest()
@@ -100,19 +100,10 @@ class AiResultPublisher:
 			"details": {
 				"event": result.get("event"),
 				"score": result.get("score"),
+				"ml_score": (result.get("ml") or {}).get("score"),
 				"readings": result.get("readings"),
 			},
 			"show_on_sidebar": status != "normal",
 		}
-		request = urllib.request.Request(
-			f"{WEBAPP_API_BASE_URL.rstrip('/')}/api/activity-logs",
-			data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-			headers={"Content-Type": "application/json"},
-			method="POST",
-		)
-		try:
-			with urllib.request.urlopen(request, timeout=3):
-				pass
-		except (urllib.error.URLError, OSError, ValueError):
-			# Dashboard backend not running: the MQTT result is still published.
-			pass
+		if self.activity_logs is not None:
+			self.activity_logs.add(body)

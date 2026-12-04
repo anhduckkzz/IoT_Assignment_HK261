@@ -62,7 +62,6 @@ psutil==7.2.2
 pydantic==2.12.5
 pydantic_core==2.41.5
 Pygments==2.20.0
-pymongo==4.16.0
 gTTS==2.5.4
 python-discovery==1.2.2
 python-dotenv==1.0.1
@@ -97,3 +96,6 @@ xxhash==3.6.0
 yarl==1.23.0
 zipp==3.23.1
 zstandard==0.25.0
+numpy==2.5.5
+scikit-learn==1.9.1
+joblib==1.6.0
