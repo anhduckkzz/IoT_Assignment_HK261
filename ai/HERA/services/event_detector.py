@@ -17,7 +17,7 @@ Two layers:
   used instead.
 
 The result (status normal / warning / critical, score 0..1, event, message) is
-published by AiResultPublisher to MQTT ``hera/ai/result``; the CoreIOT gateway
+published by AiResultPublisher to MQTT ``hear/ai/result``; the CoreIOT gateway
 turns it into ``ai_*`` telemetry.
 """
 
@@ -130,6 +130,7 @@ class EventDetector:
 		self.model = load_model() if model == "auto" else model
 		self._windows = {name: deque(maxlen=LONG_WINDOW + 1) for name in SENSORS}
 		self._ml_streak = 0
+		self._tinyml: dict | None = None
 		self._lock = threading.Lock()
 		self._latest: dict[str, Any] = self._empty_result()
 
@@ -159,6 +160,9 @@ class EventDetector:
 		"""Feed one normalized telemetry snapshot; return the new result."""
 		when = when or datetime.now(UTC)
 		readings = {name: _number(sensor_value(snapshot, name)) for name in SENSORS}
+		# result of the on-board TinyML model (shown next to the gateway model)
+		tinyml = (snapshot.get("sensors") or {}).get("tinyml") or {}
+		self._tinyml = tinyml if tinyml.get("label") else None
 		with self._lock:
 			if self.model is None:
 				zscores = self._fallback_zscores(readings)
@@ -258,5 +262,6 @@ class EventDetector:
 			"details": details,
 			"readings": {k: v for k, v in readings.items() if v is not None},
 			"ml": self._ml_info(scored, ml_flag),
+			"tinyml": self._tinyml,
 			"ts": when.astimezone(UTC).isoformat(),
 		}

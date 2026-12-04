@@ -12,7 +12,7 @@ Mang sang từ repo cũ `hera-aiot/backend/HERA`. Phần này chạy trên máy 
 | `HERA/models/anomaly_iforest.joblib` | File mô hình đã train |
 | `HERA/dashboard_api.py` | Dữ liệu cho dashboard web: telemetry, stream, nhật ký sự kiện, lịch sử chat (trong RAM) |
 | `ml/` | Sinh dữ liệu mock, train và đánh giá, xuất dữ liệu thật từ CoreIOT, phát lại dữ liệu để demo |
-| `HERA/services/ai_result_publisher.py` | Gửi kết quả AI vào topic `hera/ai/result` và ghi sự kiện vào nhật ký dashboard |
+| `HERA/services/ai_result_publisher.py` | Gửi kết quả AI vào topic `hear/ai/result` và ghi sự kiện vào nhật ký dashboard |
 | `HERA/telemetry/history.py` | Lịch sử telemetry trong RAM (24 giờ), thay cho database |
 | `HERA/services/anomaly_analyzer.py` | Trả lời câu hỏi "có gì bất thường không" trong chat, dùng chung kết quả AI |
 | `HERA/services/telemetry_report.py` | Báo cáo tình trạng cảm biến |
@@ -28,7 +28,7 @@ Firmware mới bỏ TinyML, và board không có cảm biến gas (chỉ còn DH
 
 - **Luật ngưỡng**, cùng ngưỡng với CoreIOT: nhiệt độ > 35 °C, độ ẩm < 30 %; các mức chỉ để thông tin: độ ẩm > 80 %, nhiệt độ < 25 °C, ánh sáng < 10 %.
 - **Mô hình học máy đã train** (`models/anomaly_iforest.joblib`): Isolation Forest + robust z-score. Bắt được những gì ngưỡng cố định bỏ sót: thay đổi đột ngột trong ngưỡng, DHT20 bị treo, ánh sáng không hợp giờ, ánh sáng nhấp nháy. Trên dữ liệu test bắt được 100 % sự kiện, trong khi luật ngưỡng chỉ bắt được 31 %. Chi tiết, cách train và số liệu xem [ai/ml/README.md](ml/README.md).
-- Kết quả gồm `status` (normal/warning/critical), `score` 0..1, `event` và `message`. Kết quả được gửi vào `hera/ai/result` ngay khi trạng thái đổi, và cứ 10 s gửi lại một lần. Gateway đẩy lên CoreIOT thành `ai_status`, `ai_event`, `ai_score`, `ai_ml_score`, `ai_message`. Khi có sự kiện, nó cũng được ghi vào nhật ký sự kiện của dashboard (N06). API: `GET /api/ai/latest`.
+- Kết quả gồm `status` (normal/warning/critical), `score` 0..1, `event` và `message`. Kết quả được gửi vào `hear/ai/result` ngay khi trạng thái đổi, và cứ 10 s gửi lại một lần. Gateway đẩy lên CoreIOT thành `ai_status`, `ai_event`, `ai_score`, `ai_ml_score`, `ai_message`. Khi có sự kiện, nó cũng được ghi vào nhật ký sự kiện của dashboard (N06). API: `GET /api/ai/latest`.
 
 Chạy test:
 

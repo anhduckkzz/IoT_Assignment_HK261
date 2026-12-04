@@ -15,7 +15,7 @@ it while the board or gateway is NOT connected with the same token, or use
 --skip-uplink. Downlink needs the real board/gateway online.
 
 Environment (or coreiot/.env): COREIOT_HOST, COREIOT_TOKEN, COREIOT_USERNAME,
-COREIOT_PASSWORD, COREIOT_DEVICE_NAME (default IoT_Assignment_HERA).
+COREIOT_PASSWORD, COREIOT_DEVICE_NAME (default IoT_Assignment_HEAR).
 
 Example:
     python tools/latency/coreiot_latency.py --count 20
@@ -166,7 +166,7 @@ def main() -> int:
 	if not user or not password:
 		raise SystemExit("Set COREIOT_USERNAME and COREIOT_PASSWORD (environment or coreiot/.env)")
 	api = CoreIot(host, user, password)
-	device_id = api.device_id(os.getenv("COREIOT_DEVICE_NAME", "IoT_Assignment_HERA"))
+	device_id = api.device_id(os.getenv("COREIOT_DEVICE_NAME", "IoT_Assignment_HEAR"))
 
 	rows: list[dict] = []
 	if not a.skip_uplink:

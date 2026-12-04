@@ -140,7 +140,7 @@ LIGHT_MIN_PERCENT = env_float("LIGHT_MIN_PERCENT", 10.0)
 
 # Gateway AI event detector (T09). AI_ZSCORE_ALERT is only used when the
 # trained model (models/anomaly_iforest.joblib, AI_MODEL_PATH) is unavailable.
-AI_RESULT_TOPIC = os.getenv("AI_RESULT_TOPIC", "hera/ai/result")
+AI_RESULT_TOPIC = os.getenv("AI_RESULT_TOPIC", "hear/ai/result")
 AI_PUBLISH_INTERVAL_SECONDS = env_float("AI_PUBLISH_INTERVAL_SECONDS", 10.0)
 AI_ZSCORE_ALERT = env_float("AI_ZSCORE_ALERT", 3.0)
 

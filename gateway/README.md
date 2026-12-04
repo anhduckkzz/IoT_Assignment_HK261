@@ -9,7 +9,7 @@
   (hoặc sim)               ▲            ▲                │  (token device)            (dashboard,
                            │            │                │                            RuleChain, alarm, OTA)
                  HERA AI + API :3002   voice/            └─ proxy OTA :8080 ──HTTPS──► app.coreiot.io
-                 (T09, N01, hera/ai/result; không database)
+                 (T09, N01, hear/ai/result; không database)
                            ▲
                  Dashboard web :5173 (T10, N06)
 ```
@@ -17,9 +17,9 @@
 - Firmware **không phải sửa**. Trên trang cấu hình của board (WiFi `HEAR-Board-Config`, 192.168.4.1), nhập:
   - Server: **IP của PC** chạy broker, ví dụ `192.168.1.10` (PC và board cùng WiFi).
   - Cổng: `1883`.
-  - Token: **access token thật** của device `IoT_Assignment_HERA` (broker local chấp nhận mọi token, nhưng OTA cần token thật).
+  - Token: **access token thật** của device `IoT_Assignment_HEAR` (broker local chấp nhận mọi token, nhưng OTA cần token thật).
 - `coreiot_gateway.py` đăng nhập CoreIOT bằng chính token đó nên CoreIOT coi gateway là device. Dashboard, RuleChain, alarm vẫn chạy như cũ, chỉ là lệnh đi qua gateway.
-- Chiều lên: telemetry, client attributes (`fan_state`...), yêu cầu shared attributes, phản hồi RPC, kết quả AI (`hera/ai/result` → `ai_status`, `ai_event`, `ai_score`, `ai_ml_score`, `ai_message`).
+- Chiều lên: telemetry, client attributes (`fan_state`...), yêu cầu shared attributes, phản hồi RPC, kết quả AI (`hear/ai/result` → `ai_status`, `ai_event`, `ai_score`, `ai_ml_score`, `ai_message`).
 - Chiều xuống: RPC (`setStateFAN/RELAY/RGB`), shared attributes (`fw_*` cho OTA, ngưỡng), phản hồi attributes.
 - **OTA (T14) qua gateway:** khi server là IP, firmware tải file ở `http://<IP>:8080/api/v1/<token>/firmware?...`. Gateway mở cổng 8080 và chuyển yêu cầu đó tới `https://app.coreiot.io`, nên OTA vẫn chạy mà không cần sửa firmware.
 - Dự phòng khi không có PC: đặt lại server `app.coreiot.io` trên trang cấu hình, board nối thẳng CoreIOT (dashboard, RuleChain, OTA vẫn chạy, chỉ mất AI và dashboard local).

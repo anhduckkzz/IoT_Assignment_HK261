@@ -6,7 +6,7 @@ the CoreIOT REST API and writes the CSV format train_anomaly_model.py reads
 (every row split=train, label=0: the data is assumed normal).
 
 Environment (or coreiot/.env, never committed): COREIOT_HOST, COREIOT_USERNAME,
-COREIOT_PASSWORD, COREIOT_DEVICE_NAME (default IoT_Assignment_HERA).
+COREIOT_PASSWORD, COREIOT_DEVICE_NAME (default IoT_Assignment_HEAR).
 
 Usage:
   python ai/ml/export_coreiot_telemetry.py --hours 24
@@ -52,7 +52,7 @@ def main() -> int:
 	r = requests.post(f"{base}/api/auth/login", json={"username": user, "password": password}, timeout=15)
 	r.raise_for_status()
 	headers = {"X-Authorization": f"Bearer {r.json()['token']}"}
-	name = os.getenv("COREIOT_DEVICE_NAME", "IoT_Assignment_HERA")
+	name = os.getenv("COREIOT_DEVICE_NAME", "IoT_Assignment_HEAR")
 	r = requests.get(f"{base}/api/tenant/devices", params={"deviceName": name}, headers=headers, timeout=15)
 	r.raise_for_status()
 	device_id = r.json()["id"]["id"]

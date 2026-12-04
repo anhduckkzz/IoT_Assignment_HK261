@@ -3,7 +3,7 @@ import { BrainCircuit } from 'lucide-react';
 import { fetchAiLatest } from '../../services/api';
 
 // Gateway AI result (T09): threshold rules + trained anomaly model (Isolation
-// Forest + robust z-score). Same data the gateway publishes to hera/ai/result
+// Forest + robust z-score). Same data the gateway publishes to hear/ai/result
 // and CoreIOT shows as ai_status / ai_event / ai_score / ai_ml_score / ai_message.
 const POLL_MS = 5000;
 
@@ -50,6 +50,12 @@ const AiStatusCard = () => {
     : ml.warming_up
       ? 'Model: collecting the first minute of data...'
       : `Model score ${Number.isFinite(mlScore) ? mlScore.toFixed(2) : '--'} (forest ${Number(ml.if_score).toFixed(2)}, z ${Number(ml.z_score).toFixed(2)})${ml.flagged ? ' · anomaly' : ''}`;
+  // On-board TinyML (firmware): normal / heat_fire / sensor_fault with confidence 0..1
+  const tinyml = result?.tinyml;
+  const tinymlConf = Number(tinyml?.confidence);
+  const tinymlText = tinyml?.label
+    ? `On-board TinyML: ${tinyml.label}${Number.isFinite(tinymlConf) ? ` (${Math.round((tinymlConf <= 1 ? tinymlConf * 100 : tinymlConf))}%)` : ''}`
+    : null;
 
   return (
     <div className="mb-4 rounded-xl border border-gray-50 bg-white p-4 shadow-sm sm:p-5">
@@ -81,6 +87,7 @@ const AiStatusCard = () => {
             </span>
           </div>
           <p className="mt-2 text-[11px] text-textMuted">{mlText}</p>
+          {tinymlText && <p className="text-[11px] text-textMuted">{tinymlText}</p>}
           {updated && <p className="text-[11px] text-textMuted">Event: {result?.event} · updated {updated}</p>}
         </>
       )}

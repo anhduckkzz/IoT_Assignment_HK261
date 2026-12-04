@@ -191,6 +191,12 @@ class MQTTManager:
 					),
 					"voltage": cls._number_value(cls._mapping(sensors.get("light")).get("voltage")),
 				},
+				# On-board TinyML result (firmware, ml/): 0 normal, 1 heat_fire, 2 sensor_fault
+				"tinyml": {
+					"class": cls._number_value(payload.get("anomaly_class")),
+					"label": payload.get("anomaly_label"),
+					"confidence": cls._number_value(payload.get("anomaly_conf")),
+				},
 			},
 		}
 
@@ -285,7 +291,7 @@ class MQTTManager:
 		self._telemetry_listeners.append(listener)
 
 	def publish_json(self, topic: str, payload: dict, qos: int = 0) -> None:
-		"""Publish a JSON payload on the local broker (e.g. hera/ai/result)."""
+		"""Publish a JSON payload on the local broker (e.g. hear/ai/result)."""
 		self.client.publish(topic, json.dumps(payload, ensure_ascii=False), qos=qos)
 
 	# --- Control functions (API for other files to call) ---

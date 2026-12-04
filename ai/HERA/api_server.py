@@ -82,7 +82,7 @@ async def handle_runtime_status(request: web.Request) -> web.Response:
 
 
 async def handle_ai_latest(request: web.Request) -> web.Response:
-	"""Latest gateway AI result (T09), also published to hera/ai/result."""
+	"""Latest gateway AI result (T09), also published to hear/ai/result."""
 	return web.json_response(jsonable(request.app["ai_publisher"].detector.latest()))
 
 

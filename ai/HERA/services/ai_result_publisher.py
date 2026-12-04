@@ -1,4 +1,4 @@
-"""Publish gateway AI results to MQTT ``hera/ai/result`` (T09).
+"""Publish gateway AI results to MQTT ``hear/ai/result`` (T09).
 
 * Each telemetry sample is analysed by ``EventDetector``; the score is also
   written back into the snapshot as ``sensors.anomaly`` so the chat assistant
