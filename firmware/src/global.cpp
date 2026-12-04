@@ -22,9 +22,11 @@ boolean is_relay_on		= false;
 
 SensorData sensorData;
 
+volatile int8_t anomaly_class = -1;
+volatile float  anomaly_conf  = 0.0f;
+
 SemaphoreHandle_t xDHT20Semaphore           = NULL;
 SemaphoreHandle_t xLightSemaphore           = NULL;
-SemaphoreHandle_t xMQ2Semaphore             = NULL;
 
 SemaphoreHandle_t xBinarySemaphoreInternet  = NULL;
 

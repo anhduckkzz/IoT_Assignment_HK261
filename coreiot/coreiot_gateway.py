@@ -1,16 +1,16 @@
-"""HERA gateway (T08): cau noi giua broker MQTT tren may tinh va CoreIOT.
+"""HEAR gateway (T08): bridge between the MQTT broker on the PC and CoreIOT.
 
-Firmware ESP32 dang noi vao broker local (backend/MQTT_Broker/mqtt_manager.py)
-bang cac topic chuan ThingsBoard. Gateway nay:
-  - Len (uplink):   local v1/devices/me/telemetry, attributes      -> CoreIOT
-  - Xuong (downlink): CoreIOT v1/devices/me/rpc/request/<id>       -> local
-  - Phan hoi:       local v1/devices/me/rpc/response/<id>          -> CoreIOT
-  - Ket qua AI (T09): local hera/ai/result (JSON)                  -> CoreIOT telemetry ai_*
+The ESP32 firmware connects to the local broker (backend/MQTT_Broker/mqtt_manager.py)
+using the standard ThingsBoard topics. This gateway forwards:
+  - Uplink:          local v1/devices/me/telemetry, attributes      -> CoreIOT
+  - Downlink:        CoreIOT v1/devices/me/rpc/request/<id>         -> local
+  - RPC response:    local v1/devices/me/rpc/response/<id>          -> CoreIOT
+  - AI result (T09): local hear/ai/result (JSON)                    -> CoreIOT telemetry ai_*
 
-Nho vay backend AI van doc du lieu tai cho, con CoreIOT co du lieu de ve
-dashboard, chay RuleChain va alarm. Token doc tu COREIOT_TOKEN hoac coreiot/.env.
+This way the AI backend keeps reading data locally, while CoreIOT gets the data to draw
+the dashboard and run the RuleChain and alarms. The token is read from COREIOT_TOKEN or coreiot/.env.
 
-Chay:
+Run:
   python coreiot/coreiot_gateway.py --local-host 127.0.0.1 --local-port 1883
 """
 import argparse
@@ -20,17 +20,17 @@ import time
 
 import paho.mqtt.client as mqtt
 
-from coreiot_device_sim import load_token  # dung chung cach doc token
+from coreiot_device_sim import load_token  # reuse the token loader
 
 TELEMETRY = "v1/devices/me/telemetry"
 ATTRIBUTES = "v1/devices/me/attributes"
 RPC_REQ = "v1/devices/me/rpc/request/"
 RPC_RESP = "v1/devices/me/rpc/response/"
-AI_TOPIC = "hera/ai/result"
+AI_TOPIC = "hear/ai/result"
 
 
 def ai_to_telemetry(payload: bytes) -> str | None:
-    """Doi ket qua AI thanh telemetry co tien to ai_ de ve tren dashboard."""
+    """Convert an AI result into telemetry with an ai_ prefix for the dashboard."""
     try:
         data = json.loads(payload)
     except json.JSONDecodeError:
@@ -49,8 +49,8 @@ def main():
     ap.add_argument("--cloud-port", type=int, default=int(os.getenv("COREIOT_PORT", "1883")))
     a = ap.parse_args()
 
-    cloud = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="IoT_Assignment_HERA_gateway")
-    local = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="hera-coreiot-bridge")
+    cloud = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="IoT_Assignment_HEAR_gateway")
+    local = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="hear-coreiot-bridge")
     cloud.username_pw_set(load_token())
 
     def on_cloud_connect(c, u, f, rc, p=None):
@@ -58,7 +58,7 @@ def main():
         c.subscribe(RPC_REQ + "+")
 
     def on_cloud_message(c, u, msg):
-        # Lenh tu dashboard hoac RuleChain -> chuyen xuong firmware qua broker local
+        # Command from the dashboard or RuleChain -> forward to the firmware via the local broker
         print("down", msg.topic, msg.payload[:120])
         local.publish(msg.topic, msg.payload)
 
