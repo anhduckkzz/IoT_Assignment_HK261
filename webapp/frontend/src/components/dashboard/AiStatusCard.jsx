@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { BrainCircuit } from 'lucide-react';
 import { fetchAiLatest } from '../../services/api';
 
-// Gateway AI result (T09). Same data the gateway publishes to hera/ai/result
-// and CoreIOT shows as ai_status / ai_event / ai_score / ai_message.
+// Gateway AI result (T09): threshold rules + trained anomaly model (Isolation
+// Forest + robust z-score). Same data the gateway publishes to hera/ai/result
+// and CoreIOT shows as ai_status / ai_event / ai_score / ai_ml_score / ai_message.
 const POLL_MS = 5000;
 
 const STYLES = {
@@ -42,6 +43,13 @@ const AiStatusCard = () => {
   const percent = Number.isFinite(score) ? Math.round(Math.max(0, Math.min(1, score)) * 100) : 0;
   const details = Array.isArray(result?.details) ? result.details : [];
   const updated = result?.ts ? new Date(result.ts).toLocaleTimeString('vi-VN') : null;
+  const ml = result?.ml || {};
+  const mlScore = Number(ml.score);
+  const mlText = !ml.available
+    ? 'Model: not loaded (rules + z-score)'
+    : ml.warming_up
+      ? 'Model: collecting the first minute of data...'
+      : `Model score ${Number.isFinite(mlScore) ? mlScore.toFixed(2) : '--'} (forest ${Number(ml.if_score).toFixed(2)}, z ${Number(ml.z_score).toFixed(2)})${ml.flagged ? ' · anomaly' : ''}`;
 
   return (
     <div className="mb-4 rounded-xl border border-gray-50 bg-white p-4 shadow-sm sm:p-5">
@@ -72,7 +80,8 @@ const AiStatusCard = () => {
               Score {Number.isFinite(score) ? score.toFixed(2) : '--'}
             </span>
           </div>
-          {updated && <p className="mt-2 text-[11px] text-textMuted">Event: {result?.event} · updated {updated}</p>}
+          <p className="mt-2 text-[11px] text-textMuted">{mlText}</p>
+          {updated && <p className="text-[11px] text-textMuted">Event: {result?.event} · updated {updated}</p>}
         </>
       )}
     </div>

@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import Home from './pages/Home';
-import Login from './pages/Login';
 import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
 import FloorPlanPage from './pages/FloorPlanPage';
 import Sidebar from './components/layout/Sidebar';
-import { getStoredUser, logoutUser } from './services/api';
+import { getStoredUser } from './services/api';
 
 // Tạo tạm 2 component rỗng cho Devices và Settings để code không bị lỗi
 const Devices = () => (
@@ -17,43 +16,29 @@ const Devices = () => (
 const DASHBOARD_PAGE_KEY = 'hera_active_page';
 const VALID_PAGES = new Set(['home', 'analytics', 'floorplan', 'devices', 'settings']);
 
-const isPageReload = () => {
-  const navigation = performance.getEntriesByType('navigation')[0];
-  return navigation?.type === 'reload';
-};
-
 const getSavedDashboardPage = () => {
-  const savedPage = localStorage.getItem(DASHBOARD_PAGE_KEY);
-  return VALID_PAGES.has(savedPage) ? savedPage : 'home';
+  try {
+    const savedPage = localStorage.getItem(DASHBOARD_PAGE_KEY);
+    return VALID_PAGES.has(savedPage) ? savedPage : 'home';
+  } catch {
+    return 'home';
+  }
 };
 
 const App = () => {
-  const [shouldResetOnOpen] = useState(() => !isPageReload());
-  const [user, setUser] = useState(() => shouldResetOnOpen ? null : getStoredUser());
-  const [activePage, setActivePage] = useState(() => shouldResetOnOpen ? 'home' : getSavedDashboardPage());
+  // No login: the dashboard only displays data (CoreIOT is the main dashboard)
+  const user = getStoredUser();
+  const [activePage, setActivePage] = useState(getSavedDashboardPage);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
 
   useEffect(() => {
-    if (!shouldResetOnOpen) return;
-    logoutUser();
-    localStorage.removeItem(DASHBOARD_PAGE_KEY);
-  }, [shouldResetOnOpen]);
-
-  useEffect(() => {
-    if (!user || !VALID_PAGES.has(activePage)) return;
-    localStorage.setItem(DASHBOARD_PAGE_KEY, activePage);
-  }, [activePage, user]);
-
-  if (!user) {
-    return <Login onLoginSuccess={setUser} />;
-  }
-
-  const handleLogout = () => {
-    logoutUser();
-    localStorage.removeItem(DASHBOARD_PAGE_KEY);
-    setUser(null);
-    setActivePage('home');
-  };
+    if (!VALID_PAGES.has(activePage)) return;
+    try {
+      localStorage.setItem(DASHBOARD_PAGE_KEY, activePage);
+    } catch {
+      // storage unavailable: only the remembered tab is lost
+    }
+  }, [activePage]);
 
   const renderPage = () => {
     switch (activePage) {
@@ -67,7 +52,7 @@ const App = () => {
       //   return <Settings />;
       case 'home':
       default:
-        return <Home user={user} onLogout={handleLogout} />;
+        return <Home user={user} />;
     }
   };
 

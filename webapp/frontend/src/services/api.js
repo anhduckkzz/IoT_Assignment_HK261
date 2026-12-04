@@ -1,5 +1,6 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001';
+// Everything is served by the HERA API on the gateway (no separate backend, no database).
 const HERA_API_BASE_URL = import.meta.env.VITE_HERA_API_BASE_URL || 'http://localhost:3002';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || HERA_API_BASE_URL;
 export const ACTIVITY_LOG_UPDATED_EVENT = 'hera:activity-log-updated';
 const CHAT_SESSION_STORAGE_KEY = 'hera_chat_session';
 
@@ -273,35 +274,10 @@ const normalizeSensorData = (raw = {}) => {
 	};
 };
 
-export const loginUser = async (email, password) => {
-	const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
-		method: 'POST',
-		headers: {
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({ email, password }),
-	});
+// The dashboard has no login: it only shows data and sends on/off commands.
+const DASHBOARD_USER = Object.freeze({ user_id: 'dashboard', full_name: 'Dashboard' });
 
-	const payload = await response.json();
-
-	if (!response.ok) {
-		throw new Error(payload.error || 'Login failed');
-	}
-
-	localStorage.setItem('hera_user', JSON.stringify(payload.user));
-	return payload.user;
-};
-
-export const getStoredUser = () => {
-	const raw = localStorage.getItem('hera_user');
-	if (!raw) return null;
-
-	try {
-		return JSON.parse(raw);
-	} catch {
-		return null;
-	}
-};
+export const getStoredUser = () => DASHBOARD_USER;
 
 const createChatSessionId = (userId) => {
 	const randomPart =
@@ -339,10 +315,6 @@ export const getCurrentChatSessionId = () => {
 	return chatId;
 };
 
-export const logoutUser = () => {
-	localStorage.removeItem('hera_user');
-	localStorage.removeItem(CHAT_SESSION_STORAGE_KEY);
-};
 
 export const fetchActivityLogs = async ({
 	limit = 15,
@@ -654,19 +626,6 @@ export const saveAssistantInteraction = async ({
 			],
 		}),
 	}, 'Interaction session API');
-};
-
-// Khai báo việc User này vừa tiếp quản thiết bị
-export const claimDevice = async (userId, deviceId = 'device_0001') => {
-	try {
-		await fetch(`${API_BASE_URL}/api/device/claim`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ user_id: userId, device_id: deviceId }),
-		});
-	} catch (error) {
-		console.error("Failed to claim device:", error);
-	}
 };
 
 const appendTimeRangeParam = (params, key, value) => {

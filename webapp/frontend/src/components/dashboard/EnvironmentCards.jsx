@@ -1,6 +1,6 @@
 import React from 'react';
 import { getSensorValue } from '../../services/api';
-import { Thermometer, Droplets, Sun, Flame } from 'lucide-react';
+import { Thermometer, Droplets, Sun } from 'lucide-react';
 
 const formatMetric = (value, decimals = 1) => {
   const parsed = Number(value);
@@ -12,7 +12,6 @@ const formatMetric = (value, decimals = 1) => {
 const DEFAULT_THRESHOLDS = {
   temperature: { min: 25, max: 35 },
   humidity: { min: 30, max: 80 },
-  gas: { max: 600 },
 };
 
 const formatRange = ({ min, max }, unit) => `${formatMetric(min, 0)}-${formatMetric(max, 0)}${unit}`;
@@ -42,29 +41,19 @@ const getLightInfo = (val) => {
 	return { status: 'Optimal', desc: 'Standard illumination', color: 'text-[#3A7D44]', bg: 'bg-[#E8F5E9]' };
 };
 
-const getGasInfo = (val, thresholds = DEFAULT_THRESHOLDS.gas) => {
-	const num = Number(val);
-	if (!Number.isFinite(num)) return { status: 'Unknown', desc: 'Updating...', color: 'text-gray-500', bg: 'bg-gray-100' };
-	if (num >= thresholds.max) return { status: 'Danger', desc: `At or above ${formatMetric(thresholds.max, 0)} ppm, fan turns on automatically`, color: 'text-[#C62828]', bg: 'bg-[#FFCDD2]' };
-	if (num >= thresholds.max * 0.8) return { status: 'Rising', desc: `Close to the ${formatMetric(thresholds.max, 0)} ppm threshold`, color: 'text-[#DF6D14]', bg: 'bg-[#FED7AA]' };
-	return { status: 'Safe', desc: `Below ${formatMetric(thresholds.max, 0)} ppm`, color: 'text-[#3A7D44]', bg: 'bg-[#E8F5E9]' };
-};
-
 const EnvironmentCards = ({ data, thresholds = DEFAULT_THRESHOLDS }) => {
   const currentEnv = {
     temperature: getSensorValue(data, 'temperature'),
     humidity: getSensorValue(data, 'humidity'),
     light: getSensorValue(data, 'light') ?? getSensorValue(data, 'light living room'),
-    gas: getSensorValue(data, 'gas'),
   };
 
   const tempInfo = getTempInfo(currentEnv.temperature, thresholds.temperature || DEFAULT_THRESHOLDS.temperature);
   const humidInfo = getHumidInfo(currentEnv.humidity, thresholds.humidity || DEFAULT_THRESHOLDS.humidity);
   const lightInfo = getLightInfo(currentEnv.light);
-  const gasInfo = getGasInfo(currentEnv.gas, thresholds.gas || DEFAULT_THRESHOLDS.gas);
 
   return (
-    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 lg:gap-4">
+    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4">
       {/* Temperature Card */}
       <div className="flex w-full flex-col justify-between rounded-xl border border-gray-50 bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5">
         <div className="flex justify-between items-start mb-3">
@@ -119,25 +108,6 @@ const EnvironmentCards = ({ data, thresholds = DEFAULT_THRESHOLDS }) => {
             {formatMetric(currentEnv.light, 0)}<span className="text-lg font-normal text-textMuted ml-1">%</span>
           </h3>
           <p className={`text-xs mt-2 font-medium ${lightInfo.color}`}>{lightInfo.desc}</p>
-        </div>
-      </div>
-
-      {/* Gas Card (MQ2) */}
-      <div className="flex w-full flex-col justify-between rounded-xl border border-gray-50 bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5">
-        <div className="flex justify-between items-start mb-3">
-          <div className="flex items-center gap-2 text-textMuted">
-            <Flame size={18} />
-            <span className="text-sm font-medium">Gas (MQ2)</span>
-          </div>
-          <span className={`text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded-full ${gasInfo.bg} ${gasInfo.color}`}>
-            {gasInfo.status}
-          </span>
-        </div>
-        <div>
-          <h3 className="text-3xl font-semibold text-textMain">
-            {formatMetric(currentEnv.gas, 0)}<span className="text-lg font-normal text-textMuted ml-1">ppm</span>
-          </h3>
-          <p className={`text-xs mt-2 font-medium ${gasInfo.color}`}>{gasInfo.desc}</p>
         </div>
       </div>
     </div>

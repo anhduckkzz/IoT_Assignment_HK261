@@ -378,8 +378,9 @@ const getHumidityStatus = (value) => {
 
 const getLightStatus = (value) => {
 	if (value == null) return { label: "No data", className: "bg-gray-100 text-gray-600" };
-	if (value < 100) return { label: "Low light", className: "bg-[#DCE9F8] text-[#427AB5]" };
-	if (value > 500) return { label: "High light", className: "bg-[#FED7AA] text-[#DF6D14]" };
+	// light sensor reports percent (0..100)
+	if (value < 10) return { label: "Dark", className: "bg-[#DCE9F8] text-[#427AB5]" };
+	if (value > 90) return { label: "Very bright", className: "bg-[#FED7AA] text-[#DF6D14]" };
 	return { label: "Normal", className: "bg-[#E8F5E9] text-[#3A7D44]" };
 };
 

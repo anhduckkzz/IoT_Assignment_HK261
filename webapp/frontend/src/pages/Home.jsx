@@ -13,7 +13,6 @@ import {
   fetchLatestSensorData,
   getDeviceStatus,
   subscribeLatestSensorData,
-  logoutUser,
   recordActivityLog,
   sendRpcCommand 
 } from '../services/api';
@@ -53,12 +52,9 @@ const ENVIRONMENT_THRESHOLDS = {
     min: readEnvNumber(['NORMAL_HUMI_MIN', 'NORMAL_HUMIDITY_MIN', 'VITE_NORMAL_HUMI_MIN', 'VITE_NORMAL_HUMIDITY_MIN'], 30),
     max: readEnvNumber(['NORMAL_HUMI_MAX', 'NORMAL_HUMIDITY_MAX', 'VITE_NORMAL_HUMI_MAX', 'VITE_NORMAL_HUMIDITY_MAX'], 80),
   },
-  gas: {
-    max: readEnvNumber(['GAS_THRESHOLD', 'VITE_GAS_THRESHOLD'], 600),
-  },
 };
 
-const Home = ({ user, onLogout }) => {
+const Home = ({ user }) => {
   const [currentTime, setCurrentTime] = useState(() => new Date());
   const [sensorData, setSensorData] = useState(null);
   const [telemetryError, setTelemetryError] = useState('');
@@ -232,11 +228,6 @@ const Home = ({ user, onLogout }) => {
     }
   };
 
-  const handleLogout = () => {
-    logoutUser();
-    onLogout();
-  };
-
   const openRightSidebar = () => {
     setShouldRenderRightSidebar(true);
     window.requestAnimationFrame(() => {
@@ -255,7 +246,7 @@ const Home = ({ user, onLogout }) => {
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <h2 className="break-words text-2xl font-semibold leading-tight text-textMain sm:text-3xl">
-              Welcome Home, {user?.full_name || 'User'}!
+              HERA Smart Home
             </h2>
             <p className="text-textMuted mt-1">
               {currentTime.toLocaleDateString('en-US', {
@@ -270,11 +261,6 @@ const Home = ({ user, onLogout }) => {
                 hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
               })}
             </h3>
-            <div className="mt-2 flex items-center gap-2 sm:justify-end">
-              <button onClick={handleLogout} className="rounded-full bg-[#E8F5E9] px-3 py-1.5 text-xs font-medium text-[#3A7D44] transition-colors hover:bg-[#DF6D14] hover:text-white">
-                Logout
-              </button>
-            </div>
           </div>
         </header>
 
