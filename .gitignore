@@ -12,3 +12,15 @@ venv/
 # PlatformIO
 .pio/
 .vscode/
+
+# Node / frontend build
+node_modules/
+dist/
+*.log
+
+# Python tooling
+.ruff_cache/
+.pytest_cache/
+
+# Generated training data (python ai/ml/generate_mock_data.py, fixed seed)
+ai/ml/data/

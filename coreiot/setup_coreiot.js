@@ -7,6 +7,8 @@
 //
 // Tạo ra: rule chain (T12), device profile + 3 alarm rule (T13), device,
 // shared attributes, dashboard (T11). Chạy lại sẽ báo lỗi trùng tên: xóa bản cũ trước.
+// Kết quả AI trên gateway (T09) về dưới dạng telemetry ai_status, ai_event,
+// ai_score, ai_message (topic local hera/ai/result, gateway đẩy lên).
 (async () => {
   const H = {
     "X-Authorization": "Bearer " + localStorage.getItem("jwt_token"),
@@ -141,6 +143,10 @@
         alarm("Độ ẩm thấp", "WARNING",
           num("humidity", "LESS", 30, null), num("humidity", "GREATER_OR_EQUAL", 30, null),
           "Độ ẩm = ${humidity} %"),
+        // T09: AI trên gateway báo bất thường nghiêm trọng (điểm 0..1)
+        alarm("AI phát hiện bất thường", "MAJOR",
+          num("ai_score", "GREATER_OR_EQUAL", 0.8, null), num("ai_score", "LESS", 0.4, null),
+          "AI: ${ai_message} (điểm ${ai_score})"),
       ],
     },
   });
@@ -162,6 +168,7 @@
     telemetry_interval_ms: 5000, rgb_color: "#FFFFFF",
   });
   console.log("[3/5] Device OK");
+  // Ghi chú: muốn thêm ô AI vào dashboard đã có sẵn, xem coreiot/README.md.
 
   // ---------- 4. Dashboard (T11) từ cấu hình mặc định của widget hệ thống ----------
   const defaults = {};
@@ -240,6 +247,22 @@
   // Công tắc chế độ tự động: ghi shared attribute auto_mode cho RuleChain đọc
   sw("Tự động bật quạt theo gas", 3, read("SHARED_SCOPE", "auto_mode"),
      write(true, null, "auto_mode"), write(false, null, "auto_mode"));
+
+  // Kết quả AI trên gateway (T09): trạng thái, sự kiện, điểm bất thường, mô tả
+  const aiCards = [
+    ["ai_status", "AI: trạng thái", "", "psychology", "#8e24aa", 0],
+    ["ai_event", "AI: sự kiện", "", "notifications_active", "#8e24aa", 0],
+    ["ai_score", "AI: điểm bất thường", "", "speed", "#8e24aa", 2],
+    ["ai_message", "AI: mô tả", "", "info", "#8e24aa", 0],
+  ];
+  aiCards.forEach(([k, label, units, icon, color, dec], i) => {
+    const c = clone(defaults["system.cards.value_card"].config);
+    c.datasources = deviceDs([key(c.datasources[0].dataKeys[0], k, label, color)]);
+    Object.assign(c, { title: label, units, decimals: dec });
+    c.settings.icon = icon;
+    if (c.settings.iconColor) c.settings.iconColor = { ...c.settings.iconColor, type: "constant", color };
+    add("system.cards.value_card", c, i * 6, 18, 6, 3);
+  });
 
   const at = clone(defaults["system.alarm_widgets.alarms_table"].config);
   at.title = "Cảnh báo";
