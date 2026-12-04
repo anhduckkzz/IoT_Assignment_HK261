@@ -8,7 +8,7 @@ const char *configApSsid() {
 #ifdef BOARD_CONFIG_AP_SSID
 	return BOARD_CONFIG_AP_SSID;
 #else
-	return "HERA-Board-Config";
+	return "HEAR-Board-Config";
 #endif
 }
 

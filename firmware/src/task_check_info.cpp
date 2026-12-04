@@ -9,7 +9,7 @@
 #include <Preferences.h>
 
 namespace {
-constexpr char PREF_NAMESPACE[] = "hera_cfg";
+constexpr char PREF_NAMESPACE[] = "hear_cfg";
 constexpr char LEGACY_INFO_FILE[] = "/info.dat";
 constexpr char FACTORY_RESET_KEY[] = "factory_reset";
 
