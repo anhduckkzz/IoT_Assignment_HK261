@@ -11,7 +11,7 @@ Devices: DHT20 (temperature, humidity), light sensor, fan, relay, WS2812 RGB LED
 | `coreiot/` | CoreIOT setup notes, device simulator, gateway (T08) |
 | `ml/` | Synthetic data, training and export of the TinyML anomaly detection model (runs on the board) |
 | `gateway/` | Local MQTT broker for the gateway model, gateway architecture (T08) |
-| `ai/` | AI on the gateway: event detector with a trained model (T09), LLM assistant (N01), HERA API (no database) |
+| `ai/` | AI on the gateway: event detector with a trained model (T09), LLM assistant with one free OpenRouter model (N01), HERA API (no database) |
 | `webapp/` | Secondary web dashboard on the gateway: monitoring, control, event log (T10, N06) |
 | `voice/` | Voice commands (N02) |
 | `tools/latency/` | Latency measurements for the report |
@@ -78,7 +78,7 @@ In this mode the board connects to a broker on the PC instead of CoreIOT, and th
 ```bash
 python gateway/broker/broker.py            # local MQTT broker :1883 (skip if Mosquitto runs)
 python coreiot/coreiot_gateway.py          # gateway <-> CoreIOT, OTA proxy :8080
-cd ai/HERA && python api_server.py         # gateway AI + LLM assistant + dashboard data, API :3002
+cd ai/HERA && python api_server.py         # gateway AI + LLM assistant + dashboard data, API :3002 (needs OPENROUTER_API_KEY in .env)
 cd webapp/frontend && npm install && npm run dev   # secondary web dashboard
 ```
 

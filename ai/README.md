@@ -1,69 +1,58 @@
-# AI trên gateway và trợ lý ảo LLM (T09, N01)
+# AI on the gateway (T09) and LLM assistant (N01)
 
-Mang sang từ repo cũ `hera-aiot/backend/HERA`. Phần này chạy trên máy tính (gateway), đọc dữ liệu cảm biến từ broker MQTT local, phân tích và điều khiển thiết bị qua RPC.
+Runs on the gateway PC next to the local MQTT broker. Reads the board's telemetry from the broker, detects events, controls the devices over RPC and answers chat/voice requests. No database: recent data is kept in RAM, CoreIOT keeps the long-term history.
 
-| Thư mục / file | Vai trò |
+| File | Role |
 |---|---|
-| `HERA/api_server.py` | HTTP API cổng 3002 cho dashboard web: chat với trợ lý, điều khiển thiết bị, TTS |
-| `HERA/main.py` | Dựng runtime dùng chung (LLM, MQTT, bộ nhớ, công cụ) |
-| `HERA/agents/` | Orchestrator, agent điều khiển thiết bị, agent tìm kiếm web |
-| `HERA/services/event_detector.py` | AI trên gateway (T09): luật ngưỡng + mô hình đã train |
-| `HERA/services/ml_features.py`, `ml_model.py` | Đặc trưng và mô hình (Isolation Forest + robust z-score), dùng chung lúc train và lúc chạy |
-| `HERA/models/anomaly_iforest.joblib` | File mô hình đã train |
-| `HERA/dashboard_api.py` | Dữ liệu cho dashboard web: telemetry, stream, nhật ký sự kiện, lịch sử chat (trong RAM) |
-| `ml/` | Sinh dữ liệu mock, train và đánh giá, xuất dữ liệu thật từ CoreIOT, phát lại dữ liệu để demo |
-| `HERA/services/ai_result_publisher.py` | Gửi kết quả AI vào topic `hear/ai/result` và ghi sự kiện vào nhật ký dashboard |
-| `HERA/telemetry/history.py` | Lịch sử telemetry trong RAM (24 giờ), thay cho database |
-| `HERA/services/anomaly_analyzer.py` | Trả lời câu hỏi "có gì bất thường không" trong chat, dùng chung kết quả AI |
-| `HERA/services/telemetry_report.py` | Báo cáo tình trạng cảm biến |
-| `HERA/domain/devices/` | Danh mục thiết bị và lệnh RPC gửi xuống board |
-| `HERA/core/mqtt_manager.py` | Client MQTT: nhận telemetry, attributes, gửi RPC (lấy từ `hera-aiot/backend/MQTT_Broker`, phần broker đã tách sang `gateway/broker`) |
-| `HERA/adapters/voice_adapter.py` | Nhận giọng nói (dùng chung với N02) |
-| `HERA/test/tests_device_behavior.py` | 31 test hành vi (điều khiển 3 thiết bị, AI phát hiện sự kiện) |
-| `evaluation/` | Script đánh giá agent AI |
+| `HERA/api_server.py` | HTTP API on port 3002 for the web dashboard, voice and tests |
+| `HERA/assistant.py` | LLM assistant (N01): **one model, three tools**, no agent framework |
+| `HERA/tts.py` | Text-to-speech of replies (N02) |
+| `HERA/services/event_detector.py` | Gateway AI (T09): threshold rules + trained model |
+| `HERA/services/ml_features.py`, `ml_model.py`, `models/anomaly_iforest.joblib` | Trained anomaly model (Isolation Forest + robust z-score), see [ml/README.md](ml/README.md) |
+| `HERA/services/ai_result_publisher.py` | Publishes the AI result on `hear/ai/result` (forwarded to CoreIOT as `ai_*`) and to the event log |
+| `HERA/core/mqtt_manager.py` | MQTT client: telemetry, client attributes, RPC |
+| `HERA/domain/devices/` | The 3 actuators and their RPC: `setStateFAN`, `setStateRELAY`, `setStateRGB` |
+| `HERA/telemetry/history.py` | 24 h telemetry history in RAM |
+| `HERA/dashboard_api.py` | Data for the web dashboard: telemetry, live stream, event log, chat history |
+| `HERA/tests/test_hear.py` | Tests (no broker, no network) |
+| `ml/` | Mock data, training/evaluation, CoreIOT export, replay for demos |
 
-## AI trên gateway (T09)
+## LLM assistant (N01)
 
-Firmware mới bỏ TinyML, và board không có cảm biến gas (chỉ còn DHT20 và cảm biến ánh sáng), nên việc phát hiện bất thường chạy trên PC. Mỗi bản tin telemetry được đưa vào `EventDetector`:
+The old multi-agent stack (orchestrator, router, LangGraph, LiteLLM, memory, web search) was removed. `assistant.py` sends the message to **one free OpenRouter model** with three tools and runs at most 3 tool rounds:
 
-- **Luật ngưỡng**, cùng ngưỡng với CoreIOT: nhiệt độ > 35 °C, độ ẩm < 30 %; các mức chỉ để thông tin: độ ẩm > 80 %, nhiệt độ < 25 °C, ánh sáng < 10 %.
-- **Mô hình học máy đã train** (`models/anomaly_iforest.joblib`): Isolation Forest + robust z-score. Bắt được những gì ngưỡng cố định bỏ sót: thay đổi đột ngột trong ngưỡng, DHT20 bị treo, ánh sáng không hợp giờ, ánh sáng nhấp nháy. Trên dữ liệu test bắt được 100 % sự kiện, trong khi luật ngưỡng chỉ bắt được 31 %. Chi tiết, cách train và số liệu xem [ai/ml/README.md](ml/README.md).
-- Kết quả gồm `status` (normal/warning/critical), `score` 0..1, `event` và `message`. Kết quả được gửi vào `hear/ai/result` ngay khi trạng thái đổi, và cứ 10 s gửi lại một lần. Gateway đẩy lên CoreIOT thành `ai_status`, `ai_event`, `ai_score`, `ai_ml_score`, `ai_message`. Khi có sự kiện, nó cũng được ghi vào nhật ký sự kiện của dashboard (N06). API: `GET /api/ai/latest`.
+| Tool | Does |
+|---|---|
+| `set_device(devices, on)` | turn `fan` / `relay` / `rgb` on or off (one or several) |
+| `get_status()` | temperature, humidity, light, device states, gateway AI result, on-board TinyML result |
+| `get_history(minutes)` | min / max / average of the sensors over the last minutes |
 
-Chạy test:
+- Model: `nvidia/nemotron-3.5-super-vl:free`; if it is rate-limited or fails, `nvidia/nemotron-3.5-lightning:free`. Both free, both support tool calling. Change with `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODEL` in `.env`.
+- If a control or live-data question is answered without a tool call, the request is repeated with `tool_choice=required`, so the assistant never claims "turned on" or quotes numbers without checking.
+- Memory: last 6 exchanges per chat session, in RAM.
 
-```powershell
-cd ai\HERA
-python test\tests_device_behavior.py
-```
+Checked with the real models (OpenRouter, Dec 2026) against the replay device: 8/8 requests correct, 3–5 s per reply ("bật quạt", "tắt đèn với tivi", "nhiệt độ bây giờ", "mấy phút vừa rồi nhiệt độ cao nhất", "có gì bất thường không", "bật/tắt hết", greeting); every on/off reached the device as `setState*`. Free models have rate limits; the fallback model covers short bursts.
 
-## Thiết bị và lệnh điều khiển
+## Gateway AI (T09)
 
-Board mới chỉ có 3 thiết bị bật/tắt. AI và dashboard gửi đúng lệnh mà firmware và CoreIOT dùng:
+Threshold rules (temperature > 35 °C, humidity < 30 %, informational: humid, cool, dark) plus the trained model, which catches sudden changes inside the limits, a stuck DHT20, light that does not fit the time of day and flickering light. Result: `status`, `score`, `event`, `message`, published on `hear/ai/result` when it changes and every 10 s. Details and numbers: [ml/README.md](ml/README.md).
 
-| Target nội bộ | Thiết bị | Lệnh RPC (params `true`/`false`) | Trạng thái đọc về |
-|---|---|---|---|
-| `mini_fan` | Quạt mini | `setStateFAN` | attribute `fan_state` |
-| `relay` | Relay (TV) | `setStateRELAY` | attribute `relay_state` |
-| `neo_led` | Đèn RGB | `setStateRGB` | attribute `rgb_state` |
-
-So với repo cũ: bỏ `main_led`, `ws2812` và các lệnh chỉnh độ sáng, tốc độ quạt, màu (`setFanSpeed`, `setStripBrightness`...) vì firmware mới không hỗ trợ. Tool `set_device_value` không còn được đưa cho LLM.
-
-## Chạy
+## Run and test (for the team)
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
 pip install -r ai\requirements.txt
-copy ai\.env.example .env      # file .env ở gốc repo, điền key LLM, KHÔNG commit
+copy ai\.env.example .env          # repository root; put OPENROUTER_API_KEY=... (free key from openrouter.ai)
 ```
 
-Cần có broker MQTT local (xem `gateway/`) và Ollama hoặc key OpenRouter cho phần chat.
-
-**Không dùng database.** Lịch sử telemetry (24 giờ), nhật ký sự kiện, lịch sử chat, bộ nhớ hội thoại và cấu hình model đều nằm trong RAM, khởi động lại API thì mất. Lịch sử lâu dài của cảm biến đã có trên CoreIOT.
+1. Start a local MQTT broker (`python gateway\broker\broker.py`, or Mosquitto on port 1883).
+2. No board? Replay data: `python ai\ml\replay_telemetry.py`
+3. Start the API: `cd ai\HERA` then `python api_server.py` (prints the assistant model on start).
+4. Try the assistant:
 
 ```powershell
-cd ai\HERA
-python api_server.py
+curl.exe -s -X POST http://localhost:3002/api/assistant/message -H "Content-Type: application/json" -d "{\"text\":\"bật quạt giúp mình\"}"
 ```
 
+or use the chat box of the web dashboard (`webapp/`), or `python voice\voice_control.py --text "tắt đèn"`.
+
+5. Tests: `cd ai\HERA` then `python tests\test_hear.py` (6 tests).

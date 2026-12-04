@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Home from './pages/Home';
 import Analytics from './pages/Analytics';
-import Settings from './pages/Settings';
 import FloorPlanPage from './pages/FloorPlanPage';
 import Sidebar from './components/layout/Sidebar';
 import { getStoredUser } from './services/api';
@@ -14,7 +13,7 @@ const Devices = () => (
 );
 
 const DASHBOARD_PAGE_KEY = 'hera_active_page';
-const VALID_PAGES = new Set(['home', 'analytics', 'floorplan', 'devices', 'settings']);
+const VALID_PAGES = new Set(['home', 'analytics', 'floorplan', 'devices']);
 
 const getSavedDashboardPage = () => {
   try {
@@ -48,8 +47,6 @@ const App = () => {
       //   return <FloorPlanPage />;
       // case 'devices':
       //   return <Devices />;
-      // case 'settings':
-      //   return <Settings />;
       case 'home':
       default:
         return <Home user={user} />;

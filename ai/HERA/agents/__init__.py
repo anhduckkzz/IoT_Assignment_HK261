@@ -1,1 +1,0 @@
-"""HERA specialist components."""

@@ -31,10 +31,10 @@ IoT_Assignment_HK261/
 ├── voice/                      # An Lộc (done by Khánh Vy), N02
 │   └── voice_control.py
 ├── ai/                         # Khánh Vy (T09, N01): AI that runs ON THE GATEWAY (PC)
-│   ├── HERA/                   # LLM assistant, event detector, API on port 3002 (no database)
+│   ├── HERA/                   # API on port 3002 (no database): assistant.py (one free LLM, 3 tools),
+│   │   │                       # event detector, dashboard data, tests/
 │   │   └── models/             # trained gateway model (anomaly_iforest.joblib)
 │   ├── ml/                     # mock data, training/evaluation, CoreIOT export, replay for demo
-│   ├── evaluation/
 │   ├── requirements.txt
 │   └── .env.example
 ├── webapp/                     # Khánh Vy (T10, N06)

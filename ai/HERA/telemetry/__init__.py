@@ -1,7 +1,6 @@
-"""Telemetry history services for HERA runtime analysis."""
+"""Telemetry helpers: in-memory history and nested-schema accessors."""
 
 from telemetry.history import TelemetryHistory
-from telemetry.telemetry_store import TelemetryStore
 from telemetry.schema import device_status, sensor_value
 
-__all__ = ["TelemetryHistory", "TelemetryStore", "device_status", "sensor_value"]
+__all__ = ["TelemetryHistory", "device_status", "sensor_value"]
