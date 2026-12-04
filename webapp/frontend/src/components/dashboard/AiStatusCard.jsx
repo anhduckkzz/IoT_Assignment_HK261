@@ -1,0 +1,82 @@
+import React, { useEffect, useState } from 'react';
+import { BrainCircuit } from 'lucide-react';
+import { fetchAiLatest } from '../../services/api';
+
+// Gateway AI result (T09). Same data the gateway publishes to hera/ai/result
+// and CoreIOT shows as ai_status / ai_event / ai_score / ai_message.
+const POLL_MS = 5000;
+
+const STYLES = {
+  critical: { label: 'Critical', badge: 'bg-[#FFCDD2] text-[#C62828]', bar: 'bg-[#C62828]' },
+  warning: { label: 'Warning', badge: 'bg-[#FED7AA] text-[#DF6D14]', bar: 'bg-[#DF6D14]' },
+  normal: { label: 'Normal', badge: 'bg-[#E8F5E9] text-[#3A7D44]', bar: 'bg-[#3A7D44]' },
+  unknown: { label: 'No data', badge: 'bg-gray-100 text-gray-500', bar: 'bg-gray-300' },
+};
+
+const AiStatusCard = () => {
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const data = await fetchAiLatest();
+        if (!active) return;
+        setResult(data);
+        setError('');
+      } catch (err) {
+        if (active) setError(err.message || 'HERA AI is not reachable');
+      }
+    };
+    load();
+    const timer = window.setInterval(load, POLL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const style = STYLES[result?.status] || STYLES.unknown;
+  const score = Number(result?.score);
+  const percent = Number.isFinite(score) ? Math.round(Math.max(0, Math.min(1, score)) * 100) : 0;
+  const details = Array.isArray(result?.details) ? result.details : [];
+  const updated = result?.ts ? new Date(result.ts).toLocaleTimeString('vi-VN') : null;
+
+  return (
+    <div className="mb-4 rounded-xl border border-gray-50 bg-white p-4 shadow-sm sm:p-5">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2 text-textMuted">
+          <BrainCircuit size={18} />
+          <span className="text-sm font-medium">Gateway AI analysis</span>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${style.badge}`}>
+          {style.label}
+        </span>
+      </div>
+      {error ? (
+        <p className="text-sm text-red-600">{error}</p>
+      ) : (
+        <>
+          <p className="text-base font-semibold text-textMain">{result?.message || 'Waiting for sensor data...'}</p>
+          {details.length > 0 && (
+            <ul className="mt-1 list-disc pl-5 text-xs text-textMuted">
+              {details.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          )}
+          <div className="mt-3 flex items-center gap-3">
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100">
+              <div className={`h-full ${style.bar} transition-all`} style={{ width: `${percent}%` }} />
+            </div>
+            <span className="w-28 text-right text-xs text-textMuted">
+              Score {Number.isFinite(score) ? score.toFixed(2) : '--'}
+            </span>
+          </div>
+          {updated && <p className="mt-2 text-[11px] text-textMuted">Event: {result?.event} · updated {updated}</p>}
+        </>
+      )}
+    </div>
+  );
+};
+
+export default AiStatusCard;
