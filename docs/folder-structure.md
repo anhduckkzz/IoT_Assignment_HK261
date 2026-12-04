@@ -1,4 +1,4 @@
-# Cây thư mục
+# Folder tree
 
 ```
 IoT_Assignment_HK261/
@@ -9,9 +9,13 @@ IoT_Assignment_HK261/
 │   ├── boards/
 │   ├── include/
 │   ├── src/
-│   └── data/                   # trang web chạy trên ESP32
+│   ├── tools/                  # build helper for the TensorFlow Lite library
+│   └── data/                   # web page served by the ESP32
+├── ml/                         # Đức
+│   ├── src/                    # generate_data.py, train.py, common.py
+│   ├── models/                 # anomaly_model.tflite and reports
+│   └── tests/
 ├── coreiot/                    # Đức
-│   ├── setup_coreiot.js
 │   ├── coreiot_device_sim.py
 │   ├── .env.example
 │   └── README.md

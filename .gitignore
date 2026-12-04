@@ -12,3 +12,6 @@ venv/
 # PlatformIO
 .pio/
 .vscode/
+
+# Du lieu gia lap lon, sinh lai bang ml/generate_data.py
+ml/data/*.csv

@@ -1,33 +1,33 @@
 # CoreIOT (app.coreiot.io)
 
-Cấu hình trên CoreIOT cho đồ án. Dựng lại trên tài khoản mới: đăng nhập app.coreiot.io, mở Console (F12), dán nội dung `setup_coreiot.js` rồi Enter.
+CoreIOT configuration for the project. The whole team shares one account on app.coreiot.io, and the components below are already set up on it.
 
-| Thành phần | Tên | Vai trò |
+| Component | Name | Role |
 |---|---|---|
-| Device | `IoT_Assignment_HERA` | Thiết bị chính (Yolo UNO ESP32-S3) |
-| Device profile | `IoT_Assignment_Profile` | 3 alarm rule (T13), dùng rule chain bên dưới |
-| Rule chain | `IoT_Assignment_RuleChain` | Lưu dữ liệu, gas vượt ngưỡng thì gửi RPC `setStateFAN` (T12), có vùng trễ 100 |
-| Dashboard | `IoT_Assignment_HERA Dashboard` | 4 thẻ giá trị, 2 biểu đồ, 4 công tắc, bảng cảnh báo (T11) |
+| Device | `IoT_Assignment_HEAR` | Main device (Yolo UNO ESP32-S3) |
+| Device profile | `IoT_Assignment_Profile` | 2 alarm rules (T13), uses the rule chain below |
+| Rule chain | `IoT_Assignment_RuleChain` | Stores data; when temperature exceeds `temp_threshold` it sends the RPC `setStateFAN` true (T12), and false again 2 C below the threshold (hysteresis) |
+| Dashboard | `IoT_Assignment_HEAR Dashboard` | 4 value cards, 2 charts, 4 switches, alarm table (T11) |
 
-Shared attributes của device: `gas_threshold` (600), `temp_threshold` (35), `auto_mode` (true), `telemetry_interval_ms` (5000), `rgb_color` (#FFFFFF).
+Device shared attributes: `temp_threshold` (35), `auto_mode` (true), `telemetry_interval_ms` (5000), `rgb_color` (#FFFFFF).
 
-Alarm: Gas vượt ngưỡng (Critical, theo `gas_threshold`), Nhiệt độ cao (Major, theo `temp_threshold`), Độ ẩm thấp (Warning, dưới 30 %).
+Alarms: High temperature (Major, from `temp_threshold`), Low humidity (Warning, below 30 %).
 
-## Giao thức thiết bị
+## Device protocol
 
-- Telemetry: `v1/devices/me/telemetry` với `temperature` (°C), `humidity` (%), `gas` (ppm), `light` (% 0..100)
-- RPC xuống: `setStateFAN`, `setStateRELAY`, `setStateRGB` (params true/false), `getState*`
-- Sau khi đổi trạng thái, thiết bị gửi client attribute `fan_state`, `relay_state`, `rgb_state`
+- Telemetry: `v1/devices/me/telemetry` with `temperature` (°C), `humidity` (%), `light` (% 0..100), plus `anomaly_class`, `anomaly_label` and `anomaly_conf` from the TinyML model
+- Downlink RPC: `setStateFAN`, `setStateRELAY`, `setStateRGB` (params true/false), `getState*`
+- After a state change the device sends the client attributes `fan_state`, `relay_state` and `rgb_state`
 
-## Chạy
+## Run
 
 ```bash
-cp coreiot/.env.example coreiot/.env   # điền access token, KHÔNG commit file .env
+cp coreiot/.env.example coreiot/.env   # fill in the access token, do NOT commit .env
 pip install paho-mqtt requests
 
-# Thiết bị mô phỏng khi chưa có board (--transport http nếu mạng chặn cổng 1883)
-python coreiot/coreiot_device_sim.py --gas-spike
+# Simulated device when there is no board (--transport http if port 1883 is blocked)
+python coreiot/coreiot_device_sim.py --heat-spike
 
-# Gateway: broker local (firmware) <-> CoreIOT (T08); kết quả AI gửi vào topic hera/ai/result
+# Gateway: local broker (firmware) <-> CoreIOT (T08); AI results are sent to the topic hear/ai/result
 python coreiot/coreiot_gateway.py --local-host 127.0.0.1 --local-port 1883
 ```
