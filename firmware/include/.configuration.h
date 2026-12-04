@@ -15,7 +15,6 @@
 #define IS_SHOW_DIGITAL_STATUS      false
 #define IS_SHOW_ANALOG_STATUS       false
 
-#define IS_SHOW_MQ2_STATUS          false
 #define IS_SHOW_NEO_STATUS          false
 #define IS_SHOW_PAYLOAD             false
 #define IS_SHOW_SENSOR_LOG          false
@@ -42,7 +41,6 @@
 #define WIFI_RETRY_INTERVAL_MS      5000
 #define MQTT_RETRY_INTERVAL_MS      5000
 #define SENSOR_LOG_DELAY_MS         2000
-#define GAS_MONITOR_DELAY_MS        2000
 // ----- END General Settings -----
 
 
@@ -78,14 +76,12 @@
 
 // Grove's port devices
 #define WS2812_PIN                  DIGITAL_PORT_1_PIN
-#define IR_RECEIVE_PIN              DIGITAL_PORT_2_PIN
 // #define PIR_SENSOR_PIN              DIGITAL_PORT_2_PIN
 #define MINI_FAN_PIN                DIGITAL_PORT_3_PIN
 #define RELAY_PIN                   DIGITAL_PORT_4_PIN
 
 #define ANALOG_GPIO_PIN             ANALOG_PORT_1_PIN
 #define LIGHT_SENSOR_PIN            ANALOG_PORT_2_PIN
-#define MQ2_SENSOR_PIN              ANALOG_PORT_3_PIN
 #define SOIL_MOISTURE_PIN           ANALOG_PORT_4_PIN
 
 // GPIO ports
@@ -104,8 +100,6 @@
 // ----- END Sensor & Device Constants -----
 
 
-// Bỏ
-
 // Fan PWM (LEDC) settings
 // #define FAN_PWM_CHANNEL             MINI_FAN_PIN
 #define FAN_PWM_FREQ                25000   // 25 kHz
@@ -121,26 +115,15 @@
 
 
 
-
-
-// Analog gas sensor (MQ2) pin
-#define MQ2_ANALOG_PIN              2
-
-// MQ2 thresholds (ppm)
-#define MQ2_WARN_PPM_DEFAULT        500.0f
-#define MQ2_CRIT_PPM_DEFAULT        1000.0f
-
-// MQ2 constants (based on datasheet)
-#define MQ2_RL_KOHM                 1.0f      // Load resistor value in kOhm
-#define MQ2_CLEAN_AIR_FACTOR        9.83f     // Rs/R0 ratio in clean air
-#define MQ2_CURVE_A                 565.46f   // Curve constant A (LPG/Smoke)
-#define MQ2_CURVE_B                 -2.203f   // Curve constant B
-#define MQ2_ADC_MAX                 4095.0f   // 12-bit ADC max value
-#define MQ2_VREF                    3.3f      // Reference voltage for ADC
-#define MQ2_DEFAULT_R0              10.0f     // Fallback R0 if calibration fails (kOhm)
-#define MQ2_CALIBRATION_SAMPLES     50        // Samples for R0 calibration
-#define MQ2_CALIBRATION_DELAY_MS    50        // Delay between calibration samples
-
+// ----- Firmware version (OTA via CoreIOT) -----
+// FW_TITLE must match the "Title" of the OTA package uploaded to CoreIOT.
+// Raise FW_VERSION for every new build (see env yolo_uno_v2 in platformio.ini).
+#ifndef FW_TITLE
+#define FW_TITLE                    "HEAR_FW"
+#endif
+#ifndef FW_VERSION
+#define FW_VERSION                  "1.0.0"
+#endif
 
 // clang-format on
 

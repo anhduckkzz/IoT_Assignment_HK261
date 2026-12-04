@@ -1,17 +1,17 @@
-"""HERA - thiet bi mo phong cho CoreIOT (thay the board that khi chua co mach).
+"""HEAR - simulated device for CoreIOT (stands in for the real board when no hardware is available).
 
-Gui telemetry (temperature, humidity, gas, light) va tra loi RPC cho 3 thiet bi
-dau ra (FAN, RELAY, RGB), giong het giao thuc firmware ESP32 se dung.
+Sends telemetry (temperature, humidity, light) and answers RPC for the 3 output
+devices (FAN, RELAY, RGB), using the same protocol as the ESP32 firmware.
 
-Hai che do ket noi:
-  --transport mqtt  (mac dinh) MQTT cong 1883, giong firmware va LAB1
-  --transport http  HTTP device API, dung khi mang chan cong 1883
+Two connection modes:
+  --transport mqtt  (default) MQTT on port 1883, same as the firmware and LAB1
+  --transport http  HTTP device API, for networks that block port 1883
 
-Token doc tu bien moi truong COREIOT_TOKEN hoac file .env (KHONG commit token).
+The token is read from the COREIOT_TOKEN environment variable or the .env file (never commit the token).
 
-Vi du:
+Examples:
   python coreiot/coreiot_device_sim.py
-  python coreiot/coreiot_device_sim.py --transport http --gas-spike
+  python coreiot/coreiot_device_sim.py --transport http --heat-spike
 """
 import argparse
 import json
@@ -34,36 +34,35 @@ def load_token() -> str:
                 if line.startswith("COREIOT_TOKEN="):
                     tok = line.split("=", 1)[1].strip()
     if not tok:
-        raise SystemExit("Thieu COREIOT_TOKEN (dat bien moi truong hoac tao coreiot/.env)")
+        raise SystemExit("Missing COREIOT_TOKEN (set the environment variable or create coreiot/.env)")
     return tok
 
 
 class SimDevice:
-    """Trang thai cam bien va dau ra, dung chung cho ca hai transport."""
+    """Sensor and output state, shared by both transports."""
 
-    def __init__(self, gas_spike: bool):
+    def __init__(self, heat_spike: bool):
         self.state = {name: False for name in OUTPUTS}
-        self.gas_spike = gas_spike
+        self.heat_spike = heat_spike
         self.t0 = time.time()
 
     def read_sensors(self) -> dict:
-        gas = random.uniform(180, 420)
-        if self.gas_spike and int(time.time() - self.t0) % 60 < 20:
-            gas = random.uniform(700, 900)          # 20 s moi phut: gas cao de thu RuleChain
+        temp = random.uniform(27, 33)
+        if self.heat_spike and int(time.time() - self.t0) % 60 < 20:
+            temp = random.uniform(37, 40)           # 20 s every minute: high temperature to exercise the RuleChain
         if self.state["FAN"]:
-            gas *= 0.8                              # quat bat thi gas giam nhe
+            temp -= 2.0                             # temperature drops while the fan is on
         return {
-            "temperature": round(random.uniform(27, 33), 1),
+            "temperature": round(temp, 1),
             "humidity": round(random.uniform(55, 80), 1),
-            "gas": round(gas),
-            "light": round(random.uniform(20, 90)),          # % (0..100), giống firmware
+            "light": round(random.uniform(20, 90)),          # % (0..100), same as the firmware
         }
 
     def state_attributes(self) -> dict:
         return {f"{k.lower()}_state": v for k, v in self.state.items()}
 
     def handle_rpc(self, method: str, params):
-        """Tra ve (ket_qua, attributes_can_cap_nhat)."""
+        """Return (result, attributes to update)."""
         if method.startswith("getState"):
             return self.state.get(method[len("getState"):]), None
         if method.startswith("setState"):
@@ -91,7 +90,7 @@ def run_mqtt(dev: SimDevice, token: str, interval: float):
             client.publish("v1/devices/me/attributes", json.dumps(attrs))
         client.publish(f"v1/devices/me/rpc/response/{req_id}", json.dumps(result))
 
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="IoT_Assignment_HERA_sim")
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="IoT_Assignment_HEAR_sim")
     client.username_pw_set(token)
     client.on_connect, client.on_message = on_connect, on_message
     client.connect(HOST, 1883, keepalive=60)
@@ -139,7 +138,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--transport", choices=["mqtt", "http"], default="mqtt")
     ap.add_argument("--interval", type=float, default=5.0)
-    ap.add_argument("--gas-spike", action="store_true", help="tao gas cao 20 s moi phut")
+    ap.add_argument("--heat-spike", action="store_true", help="raise temperature above 37 C for 20 s every minute")
     a = ap.parse_args()
-    dev = SimDevice(a.gas_spike)
+    dev = SimDevice(a.heat_spike)
     (run_mqtt if a.transport == "mqtt" else run_http)(dev, load_token(), a.interval)

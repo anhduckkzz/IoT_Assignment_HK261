@@ -1,64 +1,65 @@
 # CoreIOT (app.coreiot.io)
 
-Cấu hình trên CoreIOT cho đồ án. Dựng lại trên tài khoản mới: đăng nhập app.coreiot.io, mở Console (F12), dán nội dung `setup_coreiot.js` rồi Enter.
+CoreIOT configuration for the project. The whole team shares one account on app.coreiot.io, and the components below are already set up on it.
 
-| Thành phần | Tên | Vai trò |
+| Component | Name | Role |
 |---|---|---|
-| Device | `IoT_Assignment_HERA` | Thiết bị chính (Yolo UNO ESP32-S3) |
-| Device profile | `IoT_Assignment_Profile` | 4 alarm rule (T13, có alarm AI của T09), dùng rule chain bên dưới |
-| Rule chain | `IoT_Assignment_RuleChain` | Lưu dữ liệu, gas vượt ngưỡng thì gửi RPC `setStateFAN` (T12), có vùng trễ 100 |
-| Dashboard | `IoT_Assignment_HERA Dashboard` | 4 thẻ giá trị, 2 biểu đồ, 4 công tắc, bảng cảnh báo (T11), 4 ô kết quả AI (T09) |
+| Device | `IoT_Assignment_HEAR` | Main device (Yolo UNO ESP32-S3) |
+| Device profile | `IoT_Assignment_Profile` | 2 alarm rules (T13), uses the rule chain below |
+| Rule chain | `IoT_Assignment_RuleChain` | Stores data; when temperature exceeds `temp_threshold` it sends the RPC `setStateFAN` true (T12), and false again 2 C below the threshold (hysteresis) |
+| Dashboard | `IoT_Assignment_HEAR Dashboard` | 4 value cards, 2 charts, 4 switches, alarm table (T11) |
 
-Shared attributes của device: `gas_threshold` (600), `temp_threshold` (35), `auto_mode` (true), `telemetry_interval_ms` (5000), `rgb_color` (#FFFFFF).
+Device shared attributes: `temp_threshold` (35), `auto_mode` (true), `telemetry_interval_ms` (5000), `rgb_color` (#FFFFFF).
 
-Alarm: Gas vượt ngưỡng (Critical, theo `gas_threshold`), Nhiệt độ cao (Major, theo `temp_threshold`), Độ ẩm thấp (Warning, dưới 30 %), AI phát hiện bất thường (Major, `ai_score` >= 0.8, xóa khi < 0.4).
+Alarms: High temperature (Major, from `temp_threshold`), Low humidity (Warning, below 30 %).
 
-### Kết quả AI trên gateway (T09)
+### Gateway AI results (T09)
 
-AI trên PC (`ai/HERA`) gửi JSON vào topic local `hera/ai/result`; `coreiot_gateway.py` đẩy lên thành telemetry:
+The AI on the PC (`ai/HERA`, see [ai/README.md](../ai/README.md)) publishes JSON on the local topic `hear/ai/result`; `coreiot_gateway.py` forwards it as telemetry:
 
-| Key | Ý nghĩa |
+| Key | Meaning |
 |---|---|
 | `ai_status` | `normal`, `warning`, `critical` |
-| `ai_event` | `high_temperature`, `ml_anomaly`, `low_humidity`, `normal`... |
-| `ai_score` | điểm bất thường 0..1 |
-| `ai_ml_score` | điểm của mô hình học máy 0..1 (xem `ai/ml/README.md`) |
-| `ai_message`, `ai_detail` | mô tả tiếng Việt |
+| `ai_event` | `high_temperature`, `ml_anomaly`, `low_humidity`, `normal`, ... |
+| `ai_score` | anomaly score 0..1 |
+| `ai_ml_score` | score of the trained gateway model 0..1 ([ai/ml/README.md](../ai/ml/README.md)) |
+| `ai_message`, `ai_detail` | description (Vietnamese) |
 
-Dashboard đã dựng trước khi có phần này: vào dashboard > Edit > Add widget > Cards > Value card, chọn device `IoT_Assignment_HERA`, key `ai_status` (lặp lại cho `ai_event`, `ai_score`, `ai_message`). Alarm AI: Device profiles > `IoT_Assignment_Profile` > Alarm rules > thêm rule `ai_score >= 0.8`.
+To show them on the dashboard: Dashboard > Edit > Add widget > Cards > Value card, device `IoT_Assignment_HEAR`, key `ai_status` (repeat for `ai_event`, `ai_score`, `ai_message`). Optional alarm: Device profiles > `IoT_Assignment_Profile` > Alarm rules > add "AI anomaly" (Major) when `ai_score >= 0.8`, cleared when `ai_score < 0.4`.
 
-### Thông báo cảnh báo (T13)
+### Alert notifications (T13)
 
-Alarm chỉ hiện trên dashboard. Để có thông báo (web/email), cấu hình trên CoreIOT (tài khoản tenant):
+Alarms only show on the dashboard. To receive notifications (web/email), on the CoreIOT tenant account:
 
-1. Notification center > Recipients > Add: chọn "Platform users", nhóm "Tenant administrators" (hoặc nhập email).
-2. Notification center > Templates > Add, loại **Alarm**, kênh **Web** (+ **Email** nếu tài khoản cho gửi mail). Nội dung ví dụ: `${alarmType}: ${alarmSeverity} trên ${alarmOriginatorName}`.
-3. Notification center > Rules > Add, trigger **Alarm**, lọc theo device profile `IoT_Assignment_Profile`, các mức Critical/Major/Warning, chọn template và recipients ở trên.
-4. Thử: hơ nóng DHT20 (hoặc gửi telemetry `temperature` > 35 bằng sim), chuông thông báo trên CoreIOT sẽ báo "Nhiệt độ cao". Alarm "AI phát hiện bất thường" thử bằng `python ai/ml/replay_telemetry.py --anomaly any` qua gateway.
+1. Notification center > Recipients > Add: "Platform users", group "Tenant administrators" (or an email address).
+2. Notification center > Templates > Add, type **Alarm**, channel **Web** (+ **Email** if the account can send mail), e.g. `${alarmType}: ${alarmSeverity} on ${alarmOriginatorName}`.
+3. Notification center > Rules > Add, trigger **Alarm**, filter on device profile `IoT_Assignment_Profile`, severities Critical/Major/Warning, with the template and recipients above.
+4. Test: `python coreiot/coreiot_device_sim.py --heat-spike` (or warm the DHT20); the bell on CoreIOT shows "High temperature".
 
-### Mô hình gateway (T08)
+### Gateway model (T08)
 
-Board có thể nối thẳng CoreIOT hoặc nối qua gateway trên PC (khuyến nghị, để T08, T09, T10 có điểm). Xem [gateway/README.md](../gateway/README.md).
+The board can connect to CoreIOT directly, or through the gateway on the PC (recommended so that T08, T09 and T10 count). See [gateway/README.md](../gateway/README.md).
 
-## Giao thức thiết bị
+## Device protocol
 
-- Telemetry: `v1/devices/me/telemetry` với `temperature` (°C), `humidity` (%), `gas` (ppm), `light` (% 0..100)
-- RPC xuống: `setStateFAN`, `setStateRELAY`, `setStateRGB` (params true/false), `getState*`
-- Sau khi đổi trạng thái, thiết bị gửi client attribute `fan_state`, `relay_state`, `rgb_state`
+- Telemetry: `v1/devices/me/telemetry` with `temperature` (°C), `humidity` (%), `light` (% 0..100), plus `anomaly_class`, `anomaly_label` and `anomaly_conf` from the TinyML model
+- Downlink RPC: `setStateFAN`, `setStateRELAY`, `setStateRGB` (params true/false), `getState*`
+- After a state change the device sends the client attributes `fan_state`, `relay_state` and `rgb_state`
 
-## Chạy
+## Run
 
 ```bash
-cp coreiot/.env.example coreiot/.env   # điền access token, KHÔNG commit file .env
+cp coreiot/.env.example coreiot/.env   # fill in the access token, do NOT commit .env
 pip install paho-mqtt requests
 
-# Thiết bị mô phỏng khi chưa có board (--transport http nếu mạng chặn cổng 1883)
-python coreiot/coreiot_device_sim.py --gas-spike
+# Simulated device when there is no board (--transport http if port 1883 is blocked)
+python coreiot/coreiot_device_sim.py --heat-spike
 
-# Gateway: broker local (board) <-> CoreIOT (T08), kèm proxy OTA cổng 8080; kết quả AI lấy từ topic hera/ai/result
-python gateway/broker/broker.py
+# Gateway: local broker (board) <-> CoreIOT (T08), with the OTA download proxy on port 8080;
+# AI results come from the topic hear/ai/result
+python gateway/broker/broker.py          # skip if Mosquitto already runs on port 1883
 python coreiot/coreiot_gateway.py --local-host 127.0.0.1 --local-port 1883
 
-# Thử gateway không cần board: phát lại dữ liệu mock vào broker local
+# Try the gateway without a board: replay mock data (with labelled anomalies) to the local broker
 python ai/ml/replay_telemetry.py
 ```

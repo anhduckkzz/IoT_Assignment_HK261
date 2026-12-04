@@ -1,26 +1,28 @@
-"""HERA gateway (T08): cau noi giua broker MQTT tren may tinh va CoreIOT.
+"""HEAR gateway (T08): bridge between the MQTT broker on the PC and CoreIOT.
 
-Board ESP32 (hoac thiet bi mo phong) noi vao broker local tren PC
-(gateway/broker/broker.py) bang cac topic chuan ThingsBoard. Gateway nay dang
-nhap CoreIOT bang access token cua device IoT_Assignment_HERA va chuyen tiep:
+The board (or a simulator) connects to the local broker on the PC
+(gateway/broker/broker.py, or Mosquitto) using the standard ThingsBoard topics.
+This gateway logs in to CoreIOT with the access token of the device
+IoT_Assignment_HEAR and forwards:
 
-  Len (uplink, local -> CoreIOT):
+  Uplink (local -> CoreIOT):
     v1/devices/me/telemetry, v1/devices/me/attributes (client attributes)
-    v1/devices/me/attributes/request/<id>   (board hoi shared attributes, OTA)
-    v1/devices/me/rpc/response/<id>         (chi cac id do CoreIOT gui xuong)
-    hera/ai/result (JSON, T09)              -> telemetry ai_status, ai_score, ...
-  Xuong (downlink, CoreIOT -> local):
-    v1/devices/me/rpc/request/<id>          (nut tren dashboard, RuleChain)
-    v1/devices/me/attributes                (shared attributes: fw_*, nguong...)
+    v1/devices/me/attributes/request/<id>   (board asks for shared attributes, OTA)
+    v1/devices/me/rpc/response/<id>         (only for requests sent by CoreIOT)
+    hear/ai/result (JSON, T09)              -> telemetry ai_status, ai_score, ...
+  Downlink (CoreIOT -> local):
+    v1/devices/me/rpc/request/<id>          (dashboard switches, RuleChain)
+    v1/devices/me/attributes                (shared attributes: fw_*, thresholds)
     v1/devices/me/attributes/response/<id>
 
-OTA (T14) qua gateway: khi board cau hinh server la IP cua PC, firmware tai
-file tu http://<PC>:8080/api/v1/<token>/firmware?... Gateway mo cong 8080 va
-chuyen tiep yeu cau do toi https://app.coreiot.io (--ota-port 0 de tat).
+OTA (T14) through the gateway: when the board's server is the PC's IP address, the
+firmware downloads from http://<PC>:8080/api/v1/<token>/firmware?... The gateway
+listens on port 8080 and relays that request to https://app.coreiot.io
+(--ota-port 0 disables it).
 
-Token doc tu COREIOT_TOKEN hoac coreiot/.env.
+The token is read from COREIOT_TOKEN or coreiot/.env.
 
-Chay:
+Run:
   python gateway/broker/broker.py
   python coreiot/coreiot_gateway.py --local-host 127.0.0.1 --local-port 1883
 """
@@ -37,7 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import paho.mqtt.client as mqtt
 
-from coreiot_device_sim import load_token  # dung chung cach doc token
+from coreiot_device_sim import load_token  # reuse the token loader
 
 TELEMETRY = "v1/devices/me/telemetry"
 ATTRIBUTES = "v1/devices/me/attributes"
@@ -45,12 +47,12 @@ ATTR_REQ = "v1/devices/me/attributes/request/"
 ATTR_RESP = "v1/devices/me/attributes/response/"
 RPC_REQ = "v1/devices/me/rpc/request/"
 RPC_RESP = "v1/devices/me/rpc/response/"
-AI_TOPIC = "hera/ai/result"
+AI_TOPIC = "hear/ai/result"
 ECHO_WINDOW_S = 5.0
 
 
 def ai_to_telemetry(payload: bytes) -> str | None:
-    """Doi ket qua AI thanh telemetry co tien to ai_ de ve tren dashboard."""
+    """Convert an AI result into telemetry with an ai_ prefix for the dashboard."""
     try:
         data = json.loads(payload)
     except json.JSONDecodeError:
@@ -62,8 +64,9 @@ def ai_to_telemetry(payload: bytes) -> str | None:
 
 
 class EchoGuard:
-    """Broker local gui lai ca tin gateway vua publish (MQTT 3.1.1 khong co
-    no_local). Ghi nho tin da gui xuong de khong day nguoc len CoreIOT."""
+    """The local broker also delivers the gateway's own messages back to it
+    (MQTT 3.1.1 has no no_local). Remember what was sent down so it is not
+    forwarded back up to CoreIOT."""
 
     def __init__(self):
         self._sent: dict[str, float] = {}
@@ -123,14 +126,14 @@ def main():
     ap.add_argument("--cloud-host", default=os.getenv("COREIOT_HOST", "app.coreiot.io"))
     ap.add_argument("--cloud-port", type=int, default=int(os.getenv("COREIOT_PORT", "1883")))
     ap.add_argument("--ota-port", type=int, default=int(os.getenv("OTA_PROXY_PORT", "8080")),
-                    help="cong proxy tai firmware OTA cho board, 0 = tat")
+                    help="port of the OTA download proxy for the board, 0 = off")
     a = ap.parse_args()
 
-    cloud = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="IoT_Assignment_HERA_gateway")
-    local = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="hera-coreiot-bridge")
+    cloud = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="IoT_Assignment_HEAR_gateway")
+    local = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="hear-coreiot-bridge")
     cloud.username_pw_set(load_token())
     echo = EchoGuard()
-    cloud_rpc_ids: set[str] = set()  # chi tra loi CoreIOT cho cac RPC do CoreIOT gui
+    cloud_rpc_ids: set[str] = set()  # answer CoreIOT only for RPCs it sent
 
     def down(topic: str, payload: bytes):
         echo.remember(topic, payload)
@@ -142,7 +145,7 @@ def main():
         c.subscribe([(RPC_REQ + "+", 0), (ATTRIBUTES, 0), (ATTR_RESP + "+", 0)])
 
     def on_cloud_message(c, u, msg):
-        # Lenh tu dashboard/RuleChain va shared attributes -> chuyen xuong board
+        # Commands from the dashboard/RuleChain and shared attributes -> down to the board
         if msg.topic.startswith(RPC_REQ):
             cloud_rpc_ids.add(msg.topic.rsplit("/", 1)[-1])
         down(msg.topic, msg.payload)
@@ -164,7 +167,7 @@ def main():
         if msg.topic.startswith(RPC_RESP):
             req_id = msg.topic.rsplit("/", 1)[-1]
             if req_id not in cloud_rpc_ids:
-                return  # RPC do HERA/dashboard local gui, CoreIOT khong cho phan hoi nay
+                return  # RPC sent locally (HEAR AI / web dashboard): CoreIOT does not expect it
             cloud_rpc_ids.discard(req_id)
         cloud.publish(msg.topic, msg.payload, qos=1 if msg.topic == TELEMETRY else 0)
         print("up", msg.topic, msg.payload[:120])

@@ -8,7 +8,7 @@
 #include "global.h"
 
 void setup_mqtt();
-void publish_telemetry(float temp, float hum, float light, float gas);
+void publish_telemetry(float temp, float hum, float light);
 void publish_states();
 
 void reconnect();

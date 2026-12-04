@@ -1,0 +1,39 @@
+{
+  "windows": {
+    "train": 95200,
+    "val": 20400,
+    "test": 20400
+  },
+  "model_bytes": 3512,
+  "accuracy_float": 0.9619117647058824,
+  "accuracy_int8": 0.9456372549019608,
+  "model_int8_binary": {
+    "fpr_normal": 0.027001928709193514,
+    "recall_heat_fire": 0.8779555767852878,
+    "recall_sensor_fault": 0.9010840108401084,
+    "recall_all_anomaly": 0.885955319481331
+  },
+  "baseline_threshold_binary": {
+    "fpr_normal": 0.0013572398028430601,
+    "recall_heat_fire": 0.5134941485550514,
+    "recall_sensor_fault": 0.0966576332429991,
+    "recall_all_anomaly": 0.3693172941727855
+  },
+  "confusion_int8": [
+    [
+      13621,
+      201,
+      177
+    ],
+    [
+      511,
+      3675,
+      1
+    ],
+    [
+      219,
+      0,
+      1995
+    ]
+  ]
+}

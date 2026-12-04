@@ -1,32 +1,107 @@
 # IoT_Assignment_HK261
 
-Hệ thống nhà thông minh HERA trên YoloUNO (ESP32-S3) và CoreIOT, theo mô hình **IoT Gateway** (đề, mục 2).
+CO3037 course project (HCMUT, HK261): monitoring and control through CoreIOT with the Yolo UNO board (ESP32-S3), HEAR topic.
+Devices: DHT20 (temperature, humidity), light sensor, fan, relay, WS2812 RGB LED.
 
-| Thư mục | Nội dung | Mã |
-|---|---|---|
-| [firmware/](firmware) | Firmware board: DHT20, cảm biến ánh sáng, quạt, relay, đèn RGB; web cấu hình; OTA | T07, T14 |
-| [coreiot/](coreiot/README.md) | Script dựng CoreIOT (device, dashboard, RuleChain, alarm), gateway, thiết bị mô phỏng | T08, T11, T12, T13 |
-| [gateway/](gateway/README.md) | Broker MQTT local trên PC, kiến trúc gateway | T08 |
-| [ai/](ai/README.md) | AI trên gateway (luật + mô hình học máy), trợ lý LLM, HERA API | T09, N01 |
-| [webapp/](webapp/README.md) | Dashboard phụ trên gateway: giám sát, điều khiển, nhật ký sự kiện | T10, N06 |
-| [voice/](voice/README.md) | Ra lệnh bằng giọng nói | N02 |
-| [tools/latency/](tools/latency/README.md) | Đo độ trễ cho chương đo kiểm | |
+## Structure
 
-## Chạy toàn bộ (mỗi lệnh một terminal)
+| Folder | Content |
+|---|---|
+| `firmware/` | ESP32-S3 firmware (PlatformIO): sensors, device control, MQTT to CoreIOT, config web page, OTA, TinyML |
+| `coreiot/` | CoreIOT setup notes, device simulator, gateway (T08) |
+| `ml/` | Synthetic data, training and export of the TinyML anomaly detection model (runs on the board) |
+| `gateway/` | Local MQTT broker for the gateway model, gateway architecture (T08) |
+| `ai/` | AI on the gateway: event detector with a trained model (T09), LLM assistant (N01), HERA API (no database) |
+| `webapp/` | Secondary web dashboard on the gateway: monitoring, control, event log (T10, N06) |
+| `voice/` | Voice commands (N02) |
+| `tools/latency/` | Latency measurements for the report |
+| `docs/` | Documentation and folder tree |
 
-```powershell
-python gateway\broker\broker.py            # 1. broker MQTT local :1883
-python coreiot\coreiot_gateway.py          # 2. gateway <-> CoreIOT, proxy OTA :8080
-cd ai\HERA; python api_server.py           # 3. AI + trợ lý + dữ liệu dashboard, API :3002
-cd webapp\frontend; npm run dev            # 4. dashboard web (phụ)
+The main dashboard is the one prepared on CoreIOT. The web app in `webapp/` is a secondary dashboard that runs on the gateway PC.
+
+## 1. Open the CoreIOT dashboard
+
+The whole team shares one CoreIOT account, and everything is already set up on it.
+
+1. Log in to https://app.coreiot.io with the team account.
+2. Open **Dashboards** and select **IoT_Assignment_HEAR Dashboard**. It has 4 value cards, 2 charts, 4 switches (fan, relay, RGB) and an alarm table.
+3. Get the board's access token: **Devices** > `IoT_Assignment_HEAR` > **Copy access token**.
+
+Details of the components and the device protocol: [coreiot/README.md](coreiot/README.md).
+
+## 2. Run without a board (simulation)
+
+```bash
+cp coreiot/.env.example coreiot/.env      # fill in COREIOT_TOKEN, never commit .env
+pip install paho-mqtt requests
+
+python coreiot/coreiot_device_sim.py --heat-spike     # fake device, add --transport http if port 1883 is blocked
+python coreiot/coreiot_gateway.py --local-host 127.0.0.1 --local-port 1883   # gateway: local broker <-> CoreIOT (T08)
 ```
 
-Board: trên trang cấu hình đặt server là IP của PC, cổng 1883, token của device CoreIOT. Chưa có board thì chạy `python ai\ml\replay_telemetry.py` (phát lại dữ liệu mock, có các đoạn bất thường để demo AI).
+Open the dashboard (section 1) to watch the data and try the switches.
 
-Dự án **không dùng database**: dữ liệu lâu dài nằm trên CoreIOT, phần chạy trên PC giữ dữ liệu gần đây trong RAM.
+## 3. Flash the firmware
 
-Cấu hình: `copy ai\.env.example .env` (gốc repo) và `copy coreiot\.env.example coreiot\.env`. Không commit các file `.env`.
+Install [PlatformIO](https://platformio.org/) (VS Code or CLI), connect the board over USB, then follow the steps below (VS Code buttons are numbered in the picture, CLI commands under it).
 
-## Tài liệu
+![Flashing steps in the PlatformIO sidebar](docs/images/platformio-flash-steps.png)
 
-- [Cây thư mục](docs/folder-structure.md)
+
+```bash
+cd firmware
+pio run -e yolo_uno -t uploadfs      # upload the config web page (data/ folder), first time or after editing data/
+pio run -e yolo_uno -t upload        # upload the firmware
+pio device monitor -b 115200         # serial log
+```
+
+### First-time WiFi and token setup
+
+1. A board with no configuration starts its own WiFi named **HEAR-Board-Config**, password `12345678`.
+2. Connect a phone or laptop to it and open http://192.168.4.1.
+3. Enter the WiFi name and password, server `app.coreiot.io`, port `1883`, and the device access token. Save.
+4. Hold the BOOT button for 3 seconds to switch to station mode and connect to CoreIOT. A short press of BOOT opens the configuration mode again.
+
+## 4. Over-the-air update (OTA, T14)
+
+1. Build a newer version: `pio run -e yolo_uno_v2` (version 1.0.1).
+2. On CoreIOT open **OTA updates**, add a package with title `HEAR_FW`, version `1.0.1`, and upload `firmware/.pio/build/yolo_uno_v2/firmware.bin`.
+3. Assign the package to the device profile `IoT_Assignment_Profile`. A connected board downloads it, checks the SHA256, flashes it and restarts. Progress is reported in the `fw_state` telemetry.
+
+## 5. Gateway mode with local AI and web dashboard (T08, T09, T10, N01, N02, N06)
+
+In this mode the board connects to a broker on the PC instead of CoreIOT, and the gateway forwards everything to CoreIOT (dashboard, RuleChain, alarms and OTA keep working). Details: [gateway/README.md](gateway/README.md).
+
+1. On the board's config page set the server to the PC's IP address, port `1883`, and the real device access token.
+2. Run, each in its own terminal:
+
+```bash
+python gateway/broker/broker.py            # local MQTT broker :1883 (skip if Mosquitto runs)
+python coreiot/coreiot_gateway.py          # gateway <-> CoreIOT, OTA proxy :8080
+cd ai/HERA && python api_server.py         # gateway AI + LLM assistant + dashboard data, API :3002
+cd webapp/frontend && npm install && npm run dev   # secondary web dashboard
+```
+
+Without a board: `python ai/ml/replay_telemetry.py` replays mock data with labelled anomalies to the local broker.
+The gateway AI combines threshold rules with a trained model (Isolation Forest + robust z-score) and publishes `ai_*` telemetry to CoreIOT through `hear/ai/result`; see [ai/README.md](ai/README.md) and [ai/ml/README.md](ai/ml/README.md).
+The project uses no database: CoreIOT keeps the long-term history, the PC keeps recent data in RAM.
+
+## 6. TinyML anomaly detection
+
+A small model (3.5 KB) runs on the board every 5 seconds and sends `anomaly_class`, `anomaly_label` and `anomaly_conf` to CoreIOT.
+Retrain and see the results: [ml/README.md](ml/README.md).
+
+```bash
+pip install numpy pandas scikit-learn tensorflow
+cd ml && python src/generate_data.py && python src/train.py
+```
+
+## Notes
+
+- Never commit `coreiot/.env` or tokens. The board's WiFi and token are entered through the config web page, not written in code.
+- Both firmware environments build, but the firmware has not been tested on a real board yet: relay, light sensor, config page and OTA.
+- The TinyML numbers come from synthetic data. Real data from the board is needed for the final evaluation.
+
+## Documentation
+
+- [Folder tree](docs/folder-structure.md)

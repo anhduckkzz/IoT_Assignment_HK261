@@ -22,5 +22,8 @@ dist/
 .ruff_cache/
 .pytest_cache/
 
-# Generated training data (python ai/ml/generate_mock_data.py, fixed seed)
+# Large generated data
+# TinyML on the board: regenerate with ml/src/generate_data.py
+ml/data/*.csv
+# Gateway AI (T09): regenerate with ai/ml/generate_mock_data.py (fixed seed)
 ai/ml/data/

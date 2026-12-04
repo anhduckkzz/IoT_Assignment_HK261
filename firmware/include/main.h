@@ -15,7 +15,7 @@
 #include "neo_display.h"
 #include "digital_manager.h"
 #include "analog_manager.h"
-#include "mq2_reader.h"
+#include "anomaly_detector.h"
 #include "mqtt_handle.h"
 #include "task_check_info.h"
 #include "task_toogle_boot.h"

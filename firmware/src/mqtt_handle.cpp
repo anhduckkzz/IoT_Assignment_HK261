@@ -1,4 +1,5 @@
 #include "mqtt_handle.h"
+#include "anomaly_detector.h"
 #include "neo_display.h"
 #include "ota.h"
 
@@ -126,7 +127,7 @@ void reconnect() {
 		Serial.print(CORE_IOT_PORT);
 		Serial.println(" ...");
 
-		String clientId = "ESP32_HERA-";
+		String clientId = "ESP32_HEAR-";
 		clientId += String(random(0xffff), HEX);
 
 		// CoreIOT access token = MQTT username, no password
@@ -154,15 +155,19 @@ void setup_mqtt() {
 	client.setCallback(callback);
 }
 
-void publish_telemetry(float temp, float hum, float light, float gas) {
+void publish_telemetry(float temp, float hum, float light) {
 	if (!client.connected())
 		return;
 
-	StaticJsonDocument<192> doc;
+	StaticJsonDocument<320> doc;
 	doc["temperature"] = temp;
 	doc["humidity"]	   = hum;
-	doc["gas"]		   = gas;
 	doc["light"]	   = light;
+	if (anomaly_class >= 0) {
+		doc["anomaly_class"] = (int)anomaly_class;
+		doc["anomaly_label"] = anomaly_label(anomaly_class);
+		doc["anomaly_conf"]	 = anomaly_conf;
+	}
 
 	String payload;
 	serializeJson(doc, payload);
@@ -195,7 +200,6 @@ void mqtt_task(void *pvParameters) {
 			float temp	= 0.0;
 			float hum	= 0.0;
 			float light = 0.0;
-			float gas	= 0.0;
 
 			if (xSemaphoreTake(xDHT20Semaphore, pdMS_TO_TICKS(10)) == pdTRUE) {
 				temp = sensorData.temperature;
@@ -208,12 +212,7 @@ void mqtt_task(void *pvParameters) {
 				xSemaphoreGive(xLightSemaphore);
 			}
 
-			if (xSemaphoreTake(xMQ2Semaphore, pdMS_TO_TICKS(10)) == pdTRUE) {
-				gas = sensorData.gas;
-				xSemaphoreGive(xMQ2Semaphore);
-			}
-
-			publish_telemetry(temp, hum, light, gas);
+			publish_telemetry(temp, hum, light);
 		}
 
 		vTaskDelay(pdMS_TO_TICKS(10));
