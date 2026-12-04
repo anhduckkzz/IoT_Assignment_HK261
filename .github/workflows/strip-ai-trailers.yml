@@ -1,0 +1,48 @@
+name: Strip AI trailers
+
+# Mỗi lần push: nếu commit mới có dòng Co-Authored-By: Claude / Claude-Session,
+# viết lại commit message (giữ nguyên nội dung, tác giả, ngày) rồi force push nhánh đó.
+# Push bằng GITHUB_TOKEN không kích hoạt workflow mới nên không bị lặp.
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: strip-ai-trailers-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  strip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Làm sạch commit message của lần push này
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # Đoạn commit mới: từ điểm trước khi push tới đầu nhánh.
+          # Nhánh mới hoặc force push thì lấy từ chỗ tách khỏi nhánh mặc định.
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+             || ! git merge-base --is-ancestor "$BEFORE" "$AFTER"; then
+            base="$(git merge-base "origin/$DEFAULT_BRANCH" "$AFTER")"
+          else
+            base="$BEFORE"
+          fi
+          git checkout -q -B "$BRANCH" "$AFTER"
+          bash scripts/strip-ai-trailers.sh "$base" HEAD
+          if [ "$(git rev-parse HEAD)" != "$AFTER" ]; then
+            git push --force-with-lease="refs/heads/$BRANCH:$AFTER" origin "HEAD:refs/heads/$BRANCH"
+          else
+            echo "Không có gì thay đổi"
+          fi
