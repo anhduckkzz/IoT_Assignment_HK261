@@ -18,8 +18,6 @@ uint8_t ws2812_brightness	= 10;   // default brightness (0..255)
 boolean is_mini_fan_on	= false;
 int16_t fan_speed		= 0;        // default fan speed PWM duty (0..1023)
 
-boolean is_relay_on		= false;
-
 SensorData sensorData;
 
 volatile int8_t anomaly_class = -1;
@@ -32,5 +30,4 @@ SemaphoreHandle_t xBinarySemaphoreInternet  = NULL;
 
 SemaphoreHandle_t xWS2812StateSemaphore	    = NULL;
 
-SemaphoreHandle_t xRelayStateSemaphore		= NULL;
 SemaphoreHandle_t xFanStateSemaphore		= NULL;

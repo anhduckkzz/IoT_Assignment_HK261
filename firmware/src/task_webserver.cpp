@@ -2,10 +2,17 @@
 
 #include "task_check_info.h"
 
+#include <DNSServer.h>
+#include <WiFi.h>
+
 AsyncWebServer server(80);
 AsyncWebSocket ws("/ws");
 
 bool webserver_isrunning = false;
+
+// Captive portal: in AP mode every DNS name resolves to the board, so the OS opens this page by itself.
+static DNSServer dnsServer;
+static bool		 dnsRunning = false;
 
 namespace {
 bool		  handlersRegistered = false;
@@ -222,9 +229,14 @@ void connectWSV() {
 		});
 
 		server.onNotFound([](AsyncWebServerRequest *request) {
+			// connectivity checks of Windows / Android / iOS hit foreign hosts: redirect them to the portal
+			if (request->host() != WiFi.softAPIP().toString() && (WiFi.getMode() & WIFI_AP)) {
+				request->redirect("http://" + WiFi.softAPIP().toString() + "/");
+				return;
+			}
 			request->send(
 				200, "text/plain",
-				"H.E.R.A board config server is running. Upload frontend/data files to LittleFS.");
+				"HEAR board config server is running. Upload frontend/data files to LittleFS.");
 		});
 
 		handlersRegistered = true;
@@ -232,6 +244,11 @@ void connectWSV() {
 
 	server.begin();
 	webserver_isrunning = true;
+
+	if ((WiFi.getMode() & WIFI_AP) && !dnsRunning) {
+		dnsServer.start(53, "*", WiFi.softAPIP());
+		dnsRunning = true;
+	}
 
 	Serial.println("[WEBSERVER] HTTP/WebSocket config portal started on port 80.");
 }
@@ -241,6 +258,10 @@ void connnectWSV() {
 }
 
 void Webserver_stop() {
+	if (dnsRunning) {
+		dnsServer.stop();
+		dnsRunning = false;
+	}
 	ws.closeAll();
 	server.end();
 	webserver_isrunning = false;
@@ -252,6 +273,9 @@ void Webserver_reconnect() {
 	}
 
 	ws.cleanupClients();
+	if (dnsRunning) {
+		dnsServer.processNextRequest();
+	}
 
 	if (restartAtMs > 0 && millis() >= restartAtMs) {
 		Serial.println("[WEBSERVER] Restarting to apply configuration...");

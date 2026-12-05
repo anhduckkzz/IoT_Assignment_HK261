@@ -78,7 +78,10 @@
 #define WS2812_PIN                  DIGITAL_PORT_1_PIN
 // #define PIR_SENSOR_PIN              DIGITAL_PORT_2_PIN
 #define MINI_FAN_PIN                DIGITAL_PORT_3_PIN
-#define RELAY_PIN                   DIGITAL_PORT_4_PIN
+
+// 16x2 LCD (I2C backpack). OhStem LCD module = 0x21, generic PCF8574 backpack = 0x27
+#define LCD_I2C_ADDR                0x21
+#define LCD_PAGE_MS                 3000
 
 #define ANALOG_GPIO_PIN             ANALOG_PORT_1_PIN
 #define LIGHT_SENSOR_PIN            ANALOG_PORT_2_PIN

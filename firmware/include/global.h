@@ -21,7 +21,6 @@ typedef struct {
 extern SemaphoreHandle_t xBinarySemaphoreInternet;
 
 extern SemaphoreHandle_t xWS2812StateSemaphore;
-extern SemaphoreHandle_t xRelayStateSemaphore;
 extern SemaphoreHandle_t xFanStateSemaphore;
 
 extern SemaphoreHandle_t xDHT20Semaphore;
@@ -41,8 +40,6 @@ extern boolean isWifiConnected;
 
 extern boolean is_ws2812_on;
 extern uint8_t ws2812_brightness;   // 0..255, 0 = off
-
-extern boolean is_relay_on;
 
 extern boolean is_mini_fan_on;
 extern int16_t fan_speed;           // 0..FAN_PWM_MAX, 0 = off (PWM duty)

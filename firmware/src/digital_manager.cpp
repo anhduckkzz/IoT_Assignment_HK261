@@ -26,9 +26,6 @@ void setup_digital_manager() {
     Serial.println("[INIT] Digital manager task created successfully");
 
     // Initialize output pins according to digital port configuration
-    pinMode(RELAY_PIN, OUTPUT);
-    digitalWrite(RELAY_PIN, LOW);
-
     pinMode(MINI_FAN_PIN, OUTPUT);
 
     setup_neo_display();
@@ -116,12 +113,6 @@ void digital_manager(void *pvParameters) {
                 fan_set_speed(curSpeed);
                 lastFanSpeed = curSpeed;
             }
-        }
-
-        // --- Relay: Keep simple on/off control ---
-        if (xSemaphoreTake(xRelayStateSemaphore, pdMS_TO_TICKS(10)) == pdTRUE) {
-            digitalWrite(RELAY_PIN, is_relay_on ? HIGH : LOW);
-            xSemaphoreGive(xRelayStateSemaphore);
         }
 
         vTaskDelay(pdMS_TO_TICKS(30));

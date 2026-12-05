@@ -21,6 +21,7 @@ void setup() {
 
 	xTaskCreate(digital_manager, "Digital IO", 4096, NULL, PRIO_INPUT, NULL);
 	xTaskCreate(analog_manager,  "Analog IO",  4096, NULL, PRIO_INPUT, NULL);
+	xTaskCreate(LCD_display,     "LCD",        4096, NULL, PRIO_INPUT, NULL);
 	xTaskCreate(sensor_dht20,    "DHT20",      4096, NULL, PRIO_SENSOR, NULL);
 	xTaskCreate(anomaly_detector, "Anomaly",   6144, NULL, PRIO_INPUT, NULL);
 
@@ -42,7 +43,6 @@ void semaphore_init() {
 	xLightSemaphore = xSemaphoreCreateMutex();
 
 	xWS2812StateSemaphore = xSemaphoreCreateMutex();
-	xRelayStateSemaphore  = xSemaphoreCreateMutex();
 	xFanStateSemaphore	  = xSemaphoreCreateMutex();
 
 	xBinarySemaphoreInternet = xSemaphoreCreateBinary();

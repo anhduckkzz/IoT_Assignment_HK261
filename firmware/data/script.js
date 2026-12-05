@@ -38,7 +38,54 @@ document.addEventListener("DOMContentLoaded", () => {
 	}
 
 	initWebSocket();
+	loadLaptopHint();
 });
+
+// The HEAR app on the laptop (ai/HEAR, port 3002) knows the laptop's WiFi name, IPv4 and the device token.
+// The laptop is on the board's own WiFi right now, but localhost is always reachable from its browser.
+const HEAR_API = "http://localhost:3002/api/network/hint";
+let hint = null;
+let boardSsid = "";
+
+async function loadLaptopHint() {
+	const hintEl = document.getElementById("laptop-hint");
+	try {
+		const response = await fetch(HEAR_API, { cache: "no-store" });
+		hint = await response.json();
+		if (!hint.ok) throw new Error("no network info yet");
+		applyHint();
+	} catch (error) {
+		hintEl.textContent = "HEAR app not reachable on this laptop: fill the fields by hand (start HEAR: HEAR API).";
+		hintEl.className = "status disconnected";
+	}
+}
+
+function applyHint() {
+	if (!hint || !hint.ok) return;
+	const set = (id, value) => {
+		const input = document.getElementById(id);
+		if (input && value) input.value = value;
+	};
+	set("wifi_ssid", hint.ssid);
+	set("mqtt_broker", hint.ip);
+	set("mqtt_port", hint.port);
+	set("sys_token", hint.token); // password field: shown as dots
+
+	const hintEl = document.getElementById("laptop-hint");
+	const same = boardSsid && boardSsid === hint.ssid;
+	if (boardSsid && !same) {
+		hintEl.textContent = `Laptop network: ${hint.ssid} (${hint.ip}). The board has "${boardSsid}" saved: filled with the laptop's network. Enter the WiFi password.`;
+		hintEl.className = "status disconnected";
+	} else {
+		hintEl.textContent = `Same network: ${hint.ssid}, laptop ${hint.ip}. Filled in, enter only the WiFi password.`;
+		hintEl.className = "status connected";
+	}
+	const pass = document.getElementById("wifi_pass");
+	if (pass) {
+		if (!same) pass.value = ""; // the saved password belongs to another network
+		pass.focus();
+	}
+}
 
 function getWebSocketGateway() {
 	if (!window.location.host) return null;
@@ -93,7 +140,10 @@ function onMessage(event) {
 		const data = JSON.parse(event.data);
 
 		if (data.type === "sys_info" || data.type === "settings" || data.page === "setting") {
-			populateForm(data.value || data);
+			const source = data.value || data;
+			boardSsid = source.wifi_ssid || source.ssid || boardSsid;
+			populateForm(source);
+			applyHint(); // laptop values win over what the board had saved
 		}
 	} catch (error) {
 		console.error("[BoardHost] JSON parse error:", error);

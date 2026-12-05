@@ -19,10 +19,6 @@ static bool getState(const String &name) {
 		v = is_mini_fan_on;
 		xSemaphoreGive(xFanStateSemaphore);
 	}
-	else if (name == "RELAY" && xSemaphoreTake(xRelayStateSemaphore, portMAX_DELAY) == pdTRUE) {
-		v = is_relay_on;
-		xSemaphoreGive(xRelayStateSemaphore);
-	}
 	else if (name == "RGB" && xSemaphoreTake(xWS2812StateSemaphore, portMAX_DELAY) == pdTRUE) {
 		v = is_ws2812_on;
 		xSemaphoreGive(xWS2812StateSemaphore);
@@ -37,10 +33,6 @@ static void setState(const String &name, bool on) {
 		is_mini_fan_on = on;
 		xSemaphoreGive(xFanStateSemaphore);
 	}
-	else if (name == "RELAY" && xSemaphoreTake(xRelayStateSemaphore, portMAX_DELAY) == pdTRUE) {
-		is_relay_on = on;
-		xSemaphoreGive(xRelayStateSemaphore);
-	}
 	else if (name == "RGB" && xSemaphoreTake(xWS2812StateSemaphore, portMAX_DELAY) == pdTRUE) {
 		is_ws2812_on = on;
 		xSemaphoreGive(xWS2812StateSemaphore);
@@ -54,7 +46,6 @@ void publish_states() {
 
 	StaticJsonDocument<128> doc;
 	doc["fan_state"]   = getState("FAN");
-	doc["relay_state"] = getState("RELAY");
 	doc["rgb_state"]   = getState("RGB");
 
 	String payload;
@@ -97,7 +88,7 @@ void callback(char *topic, byte *payload, unsigned int length) {
 		name = method.substring(8);
 	}
 
-	if (name != "FAN" && name != "RELAY" && name != "RGB") {
+	if (name != "FAN" && name != "RGB") {
 		Serial.println("[MQTT] Unknown method: " + method);
 		return;
 	}

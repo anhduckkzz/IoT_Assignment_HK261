@@ -14,6 +14,7 @@
 #include "sensor_dht20.h"
 #include "neo_display.h"
 #include "digital_manager.h"
+#include "LCD_display.h"
 #include "analog_manager.h"
 #include "anomaly_detector.h"
 #include "mqtt_handle.h"
