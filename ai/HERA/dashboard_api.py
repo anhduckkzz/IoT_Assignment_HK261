@@ -268,11 +268,26 @@ async def handle_telemetry(request: web.Request) -> web.Response:
 	return web.json_response([point_to_payload(p) for p in points])
 
 
+def current_point_payload(mqtt, point):
+	"""Historical charts stay raw; current/SSE values carry bounded freshness."""
+	payload = point_to_payload(point)
+	snapshot = mqtt.get_sensor_snapshot()
+	payload["freshness"] = snapshot["freshness"]
+	if not snapshot["freshness"]["data_fresh"]:
+		payload["historical"] = {key: payload.get(key) for key in ("sensors", "devices", "network", "ai")}
+		for key in ("sensors", "devices", "network"):
+			payload[key] = snapshot.get(key, {})
+		payload["ai"] = {"status": "unknown", "event": "stale_data", "score": None}
+	else:
+		payload["devices"] = snapshot.get("devices", {})
+	return payload
+
+
 async def handle_sensors_latest(request: web.Request) -> web.Response:
 	point = request.app["mqtt"].history.latest()
 	if point is None:
 		return web.json_response({"error": "No sensor data yet"}, status=404)
-	return web.json_response(point_to_payload(point))
+	return web.json_response(current_point_payload(request.app["mqtt"], point))
 
 
 async def handle_sensors_stream(request: web.Request) -> web.StreamResponse:
@@ -287,12 +302,16 @@ async def handle_sensors_stream(request: web.Request) -> web.StreamResponse:
 	await response.prepare(request)
 	history = request.app["mqtt"].history
 	last_seq = None
+	last_signature = None
 	try:
 		while True:
 			point = history.latest()
-			if point is not None and point.get("seq") != last_seq:
+			payload = current_point_payload(request.app["mqtt"], point) if point is not None else None
+			signature = json.dumps({"fresh": payload["freshness"]["data_fresh"], "devices": payload.get("devices", {})}, sort_keys=True) if payload else None
+			if point is not None and (point.get("seq") != last_seq or signature != last_signature):
 				last_seq = point.get("seq")
-				data = json.dumps(point_to_payload(point), ensure_ascii=False)
+				last_signature = signature
+				data = json.dumps(payload, ensure_ascii=False)
 				await response.write(f"event: telemetry\ndata: {data}\n\n".encode())
 			else:
 				await response.write(b": keep-alive\n\n")

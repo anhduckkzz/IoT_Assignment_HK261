@@ -29,6 +29,7 @@ import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from statistics import fmean
+from telemetry.freshness import assess, null_values, current_ai
 from typing import Any
 
 import aiohttp
@@ -67,6 +68,7 @@ Quy tắc:
 - Mỗi câu hỏi về số đo, trạng thái thiết bị, bất thường hiện tại đều PHẢI gọi get_status (dữ liệu thay đổi liên tục, không dùng câu trả lời cũ).
 - Câu hỏi về một khoảng thời gian thì gọi get_history; không nói số phút thì dùng 10 phút.
 - Không bao giờ nói đã bật/tắt hay đưa ra số liệu nếu chưa có kết quả công cụ.
+- data_fresh=false, giá trị null hoặc trạng thái unknown nghĩa là chưa có dữ liệu hiện tại; không suy diễn từ lịch sử hay bộ nhớ.
 - Trả lời ngắn gọn bằng tiếng Việt, văn bản thường, không dùng markdown."""
 
 TOOLS = [
@@ -164,6 +166,27 @@ class Assistant:
 				})
 		if not reply or any(r["name"] == "set_device" and (r["result"].get("error") or any(not d.get("ok") for d in r["result"].get("devices", []))) for r in tool_results):
 			reply = self._fallback_reply(tool_results)
+		folded = _fold(text)
+		explicit_current = re.search(r"\b(hien tai|bay gio|current|currently|right now)\b", folded)
+		historical = re.search(r"\b(lich su|hom qua|truoc|qua khu|phut|gio qua|history|historical|yesterday|last|past|minutes)\b", folded)
+		status_intent = re.search(r"\b(nhiet|do am|anh sang|trang thai|bat thuong|dang|temperature|humidity|status|light|anomal)\w*", folded)
+		needs_current = bool(explicit_current or (status_intent and not historical))
+		latest = self.mqtt.get_sensor_snapshot()
+		latest_freshness = latest.get("freshness") or assess(latest.get("last_seen_at"),
+			getattr(getattr(self.mqtt, "client", None), "is_connected", lambda: True)(), 15)
+		current_sensors = latest.get("sensors") or {}
+		requested_values = []
+		for pattern, value in [
+			(r"\b(nhiet|temperature)\w*", (current_sensors.get("dht20") or {}).get("temperature")),
+			(r"\b(do am|humidity)\w*", (current_sensors.get("dht20") or {}).get("humidity")),
+			(r"\b(anh sang|light)\w*", (current_sensors.get("light") or {}).get("value"))]:
+			if re.search(pattern, folded):
+				requested_values.append(value)
+		missing_requested_current = needs_current and any(value is None for value in requested_values)
+		stale_status_tool = any(r["name"] == "get_status" and not r["result"].get("data_fresh", False) for r in tool_results)
+		status_tool_used = any(r["name"] == "get_status" for r in tool_results)
+		if stale_status_tool or missing_requested_current or ((needs_current or status_tool_used) and not latest_freshness["data_fresh"]):
+			reply = "Chưa có dữ liệu mới từ thiết bị; không thể xác nhận số đo hoặc trạng thái hiện tại. Dữ liệu cũ chỉ là lịch sử."
 		with self._lock:
 			self._memory[session_id].extend([{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
 		return {
@@ -213,11 +236,17 @@ class Assistant:
 
 	def _get_status(self) -> dict:
 		snapshot = self.mqtt.get_sensor_snapshot() or {}
+		freshness = snapshot.get("freshness") or assess(snapshot.get("last_seen_at"),
+			getattr(getattr(self.mqtt, "client", None), "is_connected", lambda: True)(), 15)
 		sensors = snapshot.get("sensors") or {}
 		dht = sensors.get("dht20") or {}
 		light = sensors.get("light") or {}
 		devices = self.devices.get_device_status_report()
-		ai = self.ai_latest() or {}
+		ai = current_ai(self.ai_latest() or {}, freshness)
+		if not freshness["data_fresh"]:
+			sensors = null_values(sensors)
+			dht, light = sensors.get("dht20") or {}, sensors.get("light") or {}
+			devices = {key: None for key in devices}
 		last_seen = snapshot.get("last_seen_at")
 		age = None
 		if last_seen:
@@ -229,7 +258,10 @@ class Assistant:
 			"temperature_c": dht.get("temperature"),
 			"humidity_percent": dht.get("humidity"),
 			"light_percent": light.get("value"),
-			"data_age_seconds": age,
+			"data_age_seconds": freshness["data_age_seconds"],
+			"data_fresh": freshness["data_fresh"],
+			"freshness": freshness,
+			"historical": snapshot.get("historical") if not freshness["data_fresh"] else None,
 			"devices": {
 				"fan": devices.get("mini_fan"),
 				"relay": devices.get("relay"),

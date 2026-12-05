@@ -27,6 +27,8 @@ from config import (
 )
 from domain.devices.device_catalog import DEVICE_STATE_ATTRIBUTES
 from telemetry.history import TelemetryHistory
+from telemetry.freshness import assess, null_values
+import math
 
 class MQTTManager:
 	def __init__(
@@ -53,6 +55,16 @@ class MQTTManager:
 		self._pending = {}
 		self.rpc_timeout = max(0.05, float(os.getenv("RPC_TIMEOUT_SECONDS", "3")))
 		self.latest_sensor_data = {}
+		self.latest_metadata = {}
+		try:
+			self.freshness_seconds = float(os.getenv("TELEMETRY_FRESHNESS_SECONDS", "15"))
+			if not math.isfinite(self.freshness_seconds) or self.freshness_seconds <= 0:
+				raise ValueError()
+		except ValueError:
+			self.freshness_seconds = 15.0
+		self._require_telemetry_after_disconnect = False
+		self._device_seen = {}
+		self._attribute_seen = {}
 		# Callbacks fed with every normalized telemetry snapshot (AI event detector)
 		self._telemetry_listeners: list = []
 		# On/off states reported by the firmware as client attributes
@@ -83,10 +95,11 @@ class MQTTManager:
 		if isinstance(value, bool) or value is None:
 			return None
 		if isinstance(value, int | float):
-			return value
+			return value if math.isfinite(value) else None
 		if isinstance(value, str):
 			try:
-				return float(value.strip())
+				number = float(value.strip())
+				return number if math.isfinite(number) else None
 			except ValueError:
 				return None
 		return None
@@ -236,9 +249,24 @@ class MQTTManager:
 			# print(f"[ INFO ] [Sensor data] {payload}")
 			try:
 				parsed = json.loads(payload)
+				if not isinstance(parsed, dict):
+					return
+				normalized = self._normalize_sensor_payload(parsed)
+				sensors = normalized["sensors"]
+				readings = [sensors["dht20"]["temperature"], sensors["dht20"]["humidity"], sensors["light"]["value"]]
+				metadata = {key: parsed[key] for key in ("fw_state", "fw_error", "current_fw_title", "current_fw_version", "fw_title", "fw_version") if key in parsed}
+				if metadata:
+					self.latest_metadata = {"received_at": datetime.now(UTC).isoformat(), "values": metadata}
+				if not any(value is not None for value in readings):
+					return  # Metadata/invalid samples cannot renew sensor presence or erase history.
 				observed_at = datetime.now(UTC)
-				self.latest_sensor_data = self._normalize_sensor_payload(parsed)
+				self._require_telemetry_after_disconnect = False
+				self.latest_sensor_data = normalized
+				for name, value in self.latest_sensor_data.get("devices", {}).items():
+					if value.get("status") is not None:
+						self._device_seen[name] = observed_at.isoformat()
 				self._apply_attribute_device_states()
+				self.latest_sensor_data["last_seen_at"] = observed_at.isoformat()
 				for listener in list(self._telemetry_listeners):
 					try:
 						listener(self.latest_sensor_data)
@@ -287,6 +315,7 @@ class MQTTManager:
 			state = self._bool_value(parsed.get(attribute))
 			if state is not None:
 				self.attribute_device_states[device_key] = state
+				self._attribute_seen[device_key] = datetime.now(UTC).isoformat()
 		self._apply_attribute_device_states(overwrite=True)
 
 	def _apply_attribute_device_states(self, *, overwrite: bool = False) -> None:
@@ -294,13 +323,16 @@ class MQTTManager:
 		if not self.attribute_device_states:
 			return
 		devices = self.latest_sensor_data.setdefault("devices", {})
-		for device_key, state in self.attribute_device_states.items():
+		for device_key, state in list(self.attribute_device_states.items()):
+			if not assess(self._attribute_seen.get(device_key), True, self.freshness_seconds)["data_fresh"]:
+				continue
 			device = devices.get(device_key)
 			if not isinstance(device, dict):
 				device = {}
 				devices[device_key] = device
 			if overwrite or device.get("status") is None:
 				device["status"] = state
+				self._device_seen[device_key] = self._attribute_seen.get(device_key)
 
 	def on_publish(self, client, userdata, mid):
 		pass
@@ -332,6 +364,7 @@ class MQTTManager:
 			print("[ INFO ] MQTT Client disconnected")
 
 	def on_disconnect(self, client, userdata, rc, *args):
+		self._require_telemetry_after_disconnect = True
 		with self._pending_lock:
 			for pending in self._pending.values():
 				pending["reason"] = "mqtt_disconnected"
@@ -386,20 +419,31 @@ class MQTTManager:
 		return self.send_rpc_command(method, params)
 
 	def get_sensor_snapshot(self) -> dict:
-		"""Return a copy of the current sensor state - used by HERA"""
-		return copy.deepcopy(self.latest_sensor_data)
+		"""Current values expire; raw samples stay available in history/historical."""
+		snapshot = copy.deepcopy(self.latest_sensor_data)
+		freshness = assess(snapshot.get("last_seen_at"), self.client.is_connected(), self.freshness_seconds)
+		if self._require_telemetry_after_disconnect:
+			freshness.update(data_fresh=False, status="awaiting_telemetry_after_reconnect")
+		snapshot["freshness"] = freshness
+		if not freshness["data_fresh"]:
+			snapshot["historical"] = {key: copy.deepcopy(snapshot.get(key, {})) for key in ("sensors", "devices", "network", "ai")}
+			for key in ("sensors", "devices", "network"):
+				snapshot[key] = null_values(snapshot.get(key, {}))
+		else:
+			for name, device in snapshot.get("devices", {}).items():
+				seen = self._device_seen.get(name, snapshot.get("last_seen_at"))
+				if not assess(seen, True, self.freshness_seconds)["data_fresh"]:
+					device["status"] = None
+		return snapshot
 
 	def get_device_snapshot(self) -> dict:
-		"""Return a copy of the latest device states."""
-		return copy.deepcopy(self.latest_sensor_data.get("devices", {}))
+		return self.get_sensor_snapshot().get("devices", {})
 
 	def get_network_snapshot(self) -> dict:
-		"""Return a copy of the latest network state."""
-		return copy.deepcopy(self.latest_sensor_data.get("network", {}))
+		return self.get_sensor_snapshot().get("network", {})
 
 	def get_sensor_readings_snapshot(self) -> dict:
-		"""Return a copy of the latest physical sensor readings."""
-		return copy.deepcopy(self.latest_sensor_data.get("sensors", {}))
+		return self.get_sensor_snapshot().get("sensors", {})
 
 
 # The local MQTT broker now lives in gateway/broker/broker.py.

@@ -32,6 +32,7 @@ from domain.devices import DEVICE_TARGETS, normalize_device_target
 from domain.devices.device_executor import DeviceExecutor
 from services.ai_result_publisher import AiResultPublisher
 from tts import synthesize_speech_mp3
+from telemetry.freshness import current_ai
 
 SENSOR_WRITES = {"temperature", "humidity", "light"}
 
@@ -71,11 +72,13 @@ def runtime_state(app: web.Application) -> dict[str, Any]:
 			"connected": bool(getattr(mqtt.client, "is_connected", lambda: False)()),
 		},
 		"last_seen_at": snapshot.get("last_seen_at"),
+		"freshness": snapshot.get("freshness", {}),
+		"historical": snapshot.get("historical"),
 		"runtime": snapshot.get("runtime", {}),
 		"devices": app["devices"].get_device_status_report(),
 		"sensors": mqtt.get_sensor_readings_snapshot(),
 		"network": mqtt.get_network_snapshot(),
-		"ai": app["ai_publisher"].detector.latest(),
+		"ai": current_ai(app["ai_publisher"].detector.latest(), snapshot["freshness"]),
 	}
 
 
@@ -84,7 +87,8 @@ async def handle_runtime_status(request: web.Request) -> web.Response:
 
 
 async def handle_ai_latest(request: web.Request) -> web.Response:
-	return web.json_response(jsonable(request.app["ai_publisher"].detector.latest()))
+	snapshot = request.app["mqtt"].get_sensor_snapshot()
+	return web.json_response(jsonable(current_ai(request.app["ai_publisher"].detector.latest(), snapshot["freshness"])))
 
 
 async def handle_set_device_state(request: web.Request) -> web.Response:

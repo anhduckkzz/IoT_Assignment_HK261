@@ -3,6 +3,7 @@ import { getSensorValue } from '../../services/api';
 import { Thermometer, Droplets, Sun } from 'lucide-react';
 
 const formatMetric = (value, decimals = 1) => {
+  if (value === null || value === undefined || value === '') return '--';
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed.toFixed(decimals) : '--';
 };
@@ -17,7 +18,7 @@ const DEFAULT_THRESHOLDS = {
 const formatRange = ({ min, max }, unit) => `${formatMetric(min, 0)}-${formatMetric(max, 0)}${unit}`;
 
 const getTempInfo = (val, thresholds = DEFAULT_THRESHOLDS.temperature) => {
-	const num = Number(val);
+	const num = val === null || val === undefined || val === '' ? NaN : Number(val);
 	if (!Number.isFinite(num)) return { status: 'Unknown', desc: 'Updating...', color: 'text-gray-500', bg: 'bg-gray-100' };
 	if (num < thresholds.min) return { status: 'Cold', desc: `Below normal range ${formatRange(thresholds, '°C')}`, color: 'text-[#427AB5]', bg: 'bg-[#DCE9F8]' };
 	if (num > thresholds.max) return { status: 'Hot', desc: `Above normal range ${formatRange(thresholds, '°C')}`, color: 'text-[#DF6D14]', bg: 'bg-[#FED7AA]' };
@@ -25,7 +26,7 @@ const getTempInfo = (val, thresholds = DEFAULT_THRESHOLDS.temperature) => {
 };
 
 const getHumidInfo = (val, thresholds = DEFAULT_THRESHOLDS.humidity) => {
-	const num = Number(val);
+	const num = val === null || val === undefined || val === '' ? NaN : Number(val);
 	if (!Number.isFinite(num)) return { status: 'Unknown', desc: 'Updating...', color: 'text-gray-500', bg: 'bg-gray-100' };
 	if (num < thresholds.min) return { status: 'Dry', desc: `Below normal range ${formatRange(thresholds, '%')}`, color: 'text-[#427AB5]', bg: 'bg-[#DCE9F8]' };
 	if (num > thresholds.max) return { status: 'Humid', desc: `Above normal range ${formatRange(thresholds, '%')}`, color: 'text-[#DF6D14]', bg: 'bg-[#FED7AA]' };
@@ -33,7 +34,7 @@ const getHumidInfo = (val, thresholds = DEFAULT_THRESHOLDS.humidity) => {
 };
 
 const getLightInfo = (val) => {
-	const num = Number(val);
+	const num = val === null || val === undefined || val === '' ? NaN : Number(val);
 	if (!Number.isFinite(num)) return { status: 'Unknown', desc: 'Updating...', color: 'text-gray-500', bg: 'bg-gray-100' };
 	// Light sensor reports percent (0..100), same as the firmware and CoreIOT
 	if (num < 10) return { status: 'Dark', desc: 'Room is very dark (< 10%)', color: 'text-[#427AB5]', bg: 'bg-[#DCE9F8]' };
