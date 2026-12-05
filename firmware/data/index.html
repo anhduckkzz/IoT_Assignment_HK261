@@ -18,6 +18,16 @@
         </header>
 
         <main>
+            <section class="card" aria-label="Live sensors and local control">
+                <div class="card-header"><h2>Live sensors and local control</h2></div>
+                <div class="card-body">
+                    <p>Temperature: <output id="temperature">Unknown</output> °C · Humidity: <output id="humidity">Unknown</output> % · Light: <output id="light">Unknown</output> %</p>
+                    <p>Fan: <output id="state-fan">Unknown</output> <button type="button" data-target="fan" data-state="true">On</button> <button type="button" data-target="fan" data-state="false">Off</button></p>
+                    <p>Relay: <output id="state-relay">Unknown</output> <button type="button" data-target="relay" data-state="true">On</button> <button type="button" data-target="relay" data-state="false">Off</button></p>
+                    <p>RGB (Grove GPIO18): <output id="state-rgb">Unknown</output> <button type="button" data-target="rgb" data-state="true">On</button> <button type="button" data-target="rgb" data-state="false">Off</button></p>
+                    <p id="control-result" role="status">Firmware readback only; observe the physical load separately.</p>
+                </div>
+            </section>
             <form id="configForm">
                 <div class="layout-grid">
                     <section class="card">
@@ -29,7 +39,7 @@
                             </div>
                             <div class="form-group">
                                 <label for="wifi_pass">Password</label>
-                                <input type="password" id="wifi_pass" name="wifi_pass" placeholder="Enter WiFi Password" class="input-field" autocomplete="current-password">
+                                <input type="password" id="wifi_pass" name="wifi_pass" placeholder="Leave blank to keep current password" class="input-field" autocomplete="new-password">
                             </div>
                         </div>
                     </section>
@@ -48,7 +58,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label for="sys_token">Auth Token</label>
-                                    <input type="password" id="sys_token" name="sys_token" placeholder="Optional" class="input-field" autocomplete="off">
+                                    <input type="password" id="sys_token" name="sys_token" placeholder="Leave blank to keep current token" class="input-field" autocomplete="off">
                                 </div>
                             </div>
                         </div>

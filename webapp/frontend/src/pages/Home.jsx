@@ -94,11 +94,12 @@ const Home = ({ user }) => {
         const latest = await fetchLatestSensorData();
         if (!cancelled) {
           setSensorData(latest);
-          setTelemetryError('');
+          setTelemetryError(latest?.freshness?.data_fresh === false ? 'Sensor data is stale. Current device state is unknown.' : '');
         }
       } catch (error) {
         console.error('Failed to fetch sensor data:', error);
         if (!cancelled) {
+          setSensorData(null);
           setTelemetryError(error.message || 'Failed to fetch sensor data');
         }
       }
@@ -110,11 +111,12 @@ const Home = ({ user }) => {
         onData: (latest) => {
           if (!cancelled) {
             setSensorData(latest);
-            setTelemetryError('');
+            setTelemetryError(latest?.freshness?.data_fresh === false ? 'Sensor data is stale. Current device state is unknown.' : '');
           }
         },
         onError: (error) => {
           console.error('Sensor stream error:', error);
+          setSensorData(null);
           setTelemetryError('Sensor stream error. Waiting for MQTT telemetry.');
         },
       });

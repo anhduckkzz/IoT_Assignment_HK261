@@ -29,9 +29,11 @@ import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from statistics import fmean
+from telemetry.freshness import assess, null_values, current_ai
 from typing import Any
 
 import aiohttp
+import asyncio
 
 OPENROUTER_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/") + "/chat/completions"
 DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free"
@@ -67,7 +69,7 @@ Quy tắc:
 - Mỗi câu hỏi về số đo, trạng thái thiết bị, bất thường hiện tại đều PHẢI gọi get_status (dữ liệu thay đổi liên tục, không dùng câu trả lời cũ).
 - Câu hỏi về một khoảng thời gian thì gọi get_history; không nói số phút thì dùng 10 phút.
 - Không bao giờ nói đã bật/tắt hay đưa ra số liệu nếu chưa có kết quả công cụ.
-- Nếu kết quả set_device có confirmed=false thì thiết bị chưa phản hồi: nói "đã gửi lệnh nhưng thiết bị chưa phản hồi", không được nói đã bật/tắt.
+- data_fresh=false, giá trị null hoặc trạng thái unknown nghĩa là chưa có dữ liệu hiện tại; không suy diễn từ lịch sử hay bộ nhớ.
 - Trả lời ngắn gọn bằng tiếng Việt, văn bản thường, không dùng markdown."""
 
 TOOLS = [
@@ -156,15 +158,36 @@ class Assistant:
 					args = json.loads(call.get("function", {}).get("arguments") or "{}")
 				except json.JSONDecodeError:
 					args = {}
-				result = self.run_tool(name, args)
+				result = await asyncio.to_thread(self.run_tool, name, args)
 				tool_results.append({"name": name, "args": args, "result": result})
 				messages.append({
 					"role": "tool",
 					"tool_call_id": call.get("id", name),
 					"content": json.dumps(result, ensure_ascii=False, default=str),
 				})
-		if not reply:
+		if not reply or any(r["name"] == "set_device" and (r["result"].get("error") or any(not d.get("ok") for d in r["result"].get("devices", []))) for r in tool_results):
 			reply = self._fallback_reply(tool_results)
+		folded = _fold(text)
+		explicit_current = re.search(r"\b(hien tai|bay gio|current|currently|right now)\b", folded)
+		historical = re.search(r"\b(lich su|hom qua|truoc|qua khu|phut|gio qua|history|historical|yesterday|last|past|minutes)\b", folded)
+		status_intent = re.search(r"\b(nhiet|do am|anh sang|trang thai|bat thuong|dang|temperature|humidity|status|light|anomal)\w*", folded)
+		needs_current = bool(explicit_current or (status_intent and not historical))
+		latest = self.mqtt.get_sensor_snapshot()
+		latest_freshness = latest.get("freshness") or assess(latest.get("last_seen_at"),
+			getattr(getattr(self.mqtt, "client", None), "is_connected", lambda: True)(), 15)
+		current_sensors = latest.get("sensors") or {}
+		requested_values = []
+		for pattern, value in [
+			(r"\b(nhiet|temperature)\w*", (current_sensors.get("dht20") or {}).get("temperature")),
+			(r"\b(do am|humidity)\w*", (current_sensors.get("dht20") or {}).get("humidity")),
+			(r"\b(anh sang|light)\w*", (current_sensors.get("light") or {}).get("value"))]:
+			if re.search(pattern, folded):
+				requested_values.append(value)
+		missing_requested_current = needs_current and any(value is None for value in requested_values)
+		stale_status_tool = any(r["name"] == "get_status" and not r["result"].get("data_fresh", False) for r in tool_results)
+		status_tool_used = any(r["name"] == "get_status" for r in tool_results)
+		if stale_status_tool or missing_requested_current or ((needs_current or status_tool_used) and not latest_freshness["data_fresh"]):
+			reply = "Chưa có dữ liệu mới từ thiết bị; không thể xác nhận số đo hoặc trạng thái hiện tại. Dữ liệu cũ chỉ là lịch sử."
 		with self._lock:
 			self._memory[session_id].extend([{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
 		return {
@@ -178,8 +201,13 @@ class Assistant:
 
 	# ----------------------------------------------------------------- tools
 	def run_tool(self, name: str, args: dict) -> dict:
+		if not isinstance(args, dict):
+			return {"error": "tool_arguments_must_be_object"}
 		if name == "set_device":
-			return self._set_device(args.get("devices") or [], bool(args.get("on")))
+			devices = args.get("devices")
+			if type(args.get("on")) is not bool or not isinstance(devices, list) or not devices or any(not isinstance(d, str) for d in devices):
+				return {"error": "set_device_requires_device_list_and_boolean_on"}
+			return self._set_device(devices, args["on"])
 		if name == "get_status":
 			return self._get_status()
 		if name == "get_history":
@@ -200,18 +228,26 @@ class Assistant:
 				"target": target,
 				"ok": bool(result.get("ok")),
 				"reason": result.get("reason"),
-				"confirmed": bool(result.get("confirmed", True)),
+				"confirmation": result.get("confirmation", "none"),
+				"physical_confirmed": False,
+				"request_ids": [c.get("request_id") for c in result.get("commands_sent", [])],
 				"commands_sent": [c.get("method") for c in result.get("commands_sent", [])],
 			})
 		return {"requested_state": "on" if on else "off", "devices": done}
 
 	def _get_status(self) -> dict:
 		snapshot = self.mqtt.get_sensor_snapshot() or {}
+		freshness = snapshot.get("freshness") or assess(snapshot.get("last_seen_at"),
+			getattr(getattr(self.mqtt, "client", None), "is_connected", lambda: True)(), 15)
 		sensors = snapshot.get("sensors") or {}
 		dht = sensors.get("dht20") or {}
 		light = sensors.get("light") or {}
 		devices = self.devices.get_device_status_report()
-		ai = self.ai_latest() or {}
+		ai = current_ai(self.ai_latest() or {}, freshness)
+		if not freshness["data_fresh"]:
+			sensors = null_values(sensors)
+			dht, light = sensors.get("dht20") or {}, sensors.get("light") or {}
+			devices = {key: None for key in devices}
 		last_seen = snapshot.get("last_seen_at")
 		age = None
 		if last_seen:
@@ -223,7 +259,10 @@ class Assistant:
 			"temperature_c": dht.get("temperature"),
 			"humidity_percent": dht.get("humidity"),
 			"light_percent": light.get("value"),
-			"data_age_seconds": age,
+			"data_age_seconds": freshness["data_age_seconds"],
+			"data_fresh": freshness["data_fresh"],
+			"freshness": freshness,
+			"historical": snapshot.get("historical") if not freshness["data_fresh"] else None,
 			"devices": {
 				"fan": devices.get("mini_fan"),
 				"rgb": devices.get("neo_led"),
@@ -282,6 +321,8 @@ class Assistant:
 		raise last_error or AssistantError("no model available")
 
 	async def _openrouter_post(self, body: dict) -> dict:
+		if not str(body.get("model", "")).endswith(":free"):
+			raise AssistantError("Only explicitly free models are allowed for HEAR tests")
 		key = (os.getenv("OPENROUTER_API_KEY") or "").strip()
 		if not key or key.startswith("<"):
 			raise AssistantError("OPENROUTER_API_KEY chưa được cấu hình trong .env")
@@ -301,13 +342,10 @@ class Assistant:
 	def _fallback_reply(tool_results: list[dict]) -> str:
 		for r in reversed(tool_results):
 			if r["name"] == "set_device":
-				devices = [d for d in r["result"]["devices"] if d.get("ok")]
+				if r["result"].get("error"):
+					return "Lệnh thiết bị không hợp lệ; chưa gửi lệnh điều khiển."
+				names = ", ".join(d.get("label", d["device"]) for d in r["result"]["devices"] if d.get("ok"))
 				state = "bật" if r["result"]["requested_state"] == "on" else "tắt"
-				done = ", ".join(d.get("label", d["device"]) for d in devices if d.get("confirmed", True))
-				silent = ", ".join(d.get("label", d["device"]) for d in devices if not d.get("confirmed", True))
-				if done and silent:
-					return f"Đã {state} {done}. Đã gửi lệnh tới {silent} nhưng thiết bị chưa phản hồi."
-				if silent:
-					return f"Đã gửi lệnh {state} {silent} nhưng thiết bị chưa phản hồi."
-				return f"Đã {state} {done}." if done else "Không điều khiển được thiết bị."
+				failed = [d.get("label", d["device"]) for d in r["result"]["devices"] if not d.get("ok")]
+				return (f"Thiết bị đã phản hồi lệnh {state}: {names}. " if names else "") + ("Chưa xác nhận được: " + ", ".join(failed) + "." if failed else "")
 		return "Mình đã xử lý yêu cầu."

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-import time
 from typing import Any
 
 from core.mqtt_service import MQTTService
@@ -18,10 +17,6 @@ from domain.devices.device_catalog import (
 	normalize_color_value,
 	normalize_device_target,
 )
-
-
-# How long to wait for the board to answer a setStateXXX command.
-RPC_CONFIRM_TIMEOUT_S = 3.0
 
 
 class DeviceExecutor:
@@ -113,29 +108,20 @@ class DeviceExecutor:
 		value = coerced["value"]
 		current_value = self._sensor_value(sensor)
 		before_state = {sensor: current_value}
-		if self._same_value(current_value, value):
-			return {
-				"ok": True,
-				"reason": "already_in_requested_value",
-				"sensor": sensor,
-				"requested_value": value,
-				"states_before": before_state,
-				"states_after": self.get_value_readback_report(),
-				"changed": [],
-				"unchanged": [str(coerced["label"])],
-				"commands_sent": [],
-			}
 
 		params = {"sensor": sensor, "value": value}
-		self.mqtt.publish_rpc("setSensorValue", params)
+		ack = self.mqtt.publish_rpc("setSensorValue", params)
+		ack = ack if isinstance(ack, dict) else {"ok": False, "reason": "unconfirmed"}
 		return {
-			"ok": True,
-			"reason": "value_changed",
+			"ok": bool(ack.get("ok")),
+			"reason": ack.get("reason", "unconfirmed"),
+			"confirmation": ack.get("confirmation", "none"),
+			"physical_confirmed": False,
 			"sensor": sensor,
 			"requested_value": value,
 			"states_before": before_state,
 			"states_after": self.get_value_readback_report(),
-			"changed": [str(coerced["label"])],
+			"changed": [str(coerced["label"])] if ack.get("ok") else [],
 			"unchanged": [],
 			"commands_sent": [
 				{
@@ -150,63 +136,21 @@ class DeviceExecutor:
 		}
 
 	def _control_normalized_target(self, target: str, state: bool) -> dict:
-		devices = self.mqtt.sensor_state.setdefault("devices", {})
-		commands_sent: list[dict] = []
-		changed: list[str] = []
-		unchanged: list[str] = []
-		states_before: dict[str, bool | None] = {}
-
+		# Always issue a fresh command: cached attributes have no TTL/command ID.
+		before = self.get_device_status_report()
+		commands = []
 		for method, device_key, label in DEVICE_TARGETS[target]:
-			current_state = self._device_status(devices, device_key)
-			states_before[device_key] = current_state
-			if self._state_already_satisfied(devices, device_key, state):
-				unchanged.append(label)
-				continue
-			rpc_method, rpc_params = self._state_rpc_payload(method, device_key, state)
-			request_id = self.mqtt.publish_rpc(rpc_method, rpc_params)
-			changed.append(label)
-			commands_sent.append(
-				{
-					"method": rpc_method,
-					"params": rpc_params,
-					"expected_state": state,
-					"device_key": device_key,
-					"label": label,
-					"request_id": request_id,
-				}
-			)
-
-		# Do not claim success before the board answers (it replies on rpc/response/<id>).
-		deadline = time.monotonic() + RPC_CONFIRM_TIMEOUT_S
-		wait = getattr(self.mqtt, "wait_rpc_response", None)
-		for command in commands_sent:
-			response = None
-			if callable(wait) and command.get("request_id") is not None:
-				response = wait(command["request_id"], max(0.0, deadline - time.monotonic()))
-			command["confirmed"] = response is not None
-		confirmed = all(c["confirmed"] for c in commands_sent) if commands_sent else True
-
-		if changed and not confirmed:
-			reason = "no_device_response"
-		elif changed and unchanged:
-			reason = "partially_changed"
-		elif changed:
-			reason = "state_changed"
-		else:
-			reason = "already_in_requested_state"
-
-		return {
-			"ok": True,
-			"reason": reason,
-			"target": target,
-			"requested_state": state,
-			"confirmed": confirmed,
-			"states_before": states_before,
-			"states_after": self.get_device_status_report(),
-			"changed": changed,
-			"unchanged": unchanged,
-			"commands_sent": commands_sent,
-		}
+			with self._get_lock("rpc:" + device_key):
+				ack = self.mqtt.publish_rpc(method, bool(state))
+			ack = ack if isinstance(ack, dict) else {"ok": False, "reason": "unconfirmed"}
+			commands.append({"method": method, "params": bool(state), "expected_state": bool(state),
+				"device_key": device_key, "label": label, **ack})
+		ok = all(c.get("ok") for c in commands)
+		return {"ok": ok, "reason": "acknowledged" if ok else next(c.get("reason", "unconfirmed") for c in commands if not c.get("ok")),
+			"target": target, "requested_state": state, "states_before": before,
+			"states_after": self.get_device_status_report(), "commands_sent": commands,
+			"changed": [c["label"] for c in commands if c.get("ok")], "unchanged": [],
+			"confirmation": "firmware_ack" if ok else "none", "physical_confirmed": False}
 
 	def _control_normalized_value(self, coerced: dict) -> dict:
 		target = str(coerced["target"])
@@ -220,30 +164,20 @@ class DeviceExecutor:
 		devices = self.mqtt.get_device_snapshot()
 		current_value = self._device_field_value(devices, target, field)
 		before_state = {device_key: {field: current_value}}
-		if self._same_value(current_value, value):
-			return {
-				"ok": True,
-				"reason": "already_in_requested_value",
-				"target": target,
-				"property": prop,
-				"requested_value": value,
-				"states_before": before_state,
-				"states_after": self.get_value_readback_report(),
-				"changed": [],
-				"unchanged": [label],
-				"commands_sent": [],
-			}
 
-		self.mqtt.publish_rpc(method, value)
+		ack = self.mqtt.publish_rpc(method, value)
+		ack = ack if isinstance(ack, dict) else {"ok": False, "reason": "unconfirmed"}
 		return {
-			"ok": True,
-			"reason": "value_changed",
+			"ok": bool(ack.get("ok")),
+			"reason": ack.get("reason", "unconfirmed"),
+			"confirmation": ack.get("confirmation", "none"),
+			"physical_confirmed": False,
 			"target": target,
 			"property": prop,
 			"requested_value": value,
 			"states_before": before_state,
 			"states_after": self.get_value_readback_report(),
-			"changed": [label],
+			"changed": [label] if ack.get("ok") else [],
 			"unchanged": [],
 			"commands_sent": [
 				{

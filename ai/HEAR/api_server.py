@@ -35,6 +35,7 @@ from domain.devices import DEVICE_TARGETS, normalize_device_target
 from domain.devices.device_executor import DeviceExecutor
 from services.ai_result_publisher import AiResultPublisher
 from tts import synthesize_speech_mp3
+from telemetry.freshness import current_ai
 
 SENSOR_WRITES = {"temperature", "humidity", "light"}
 
@@ -83,18 +84,20 @@ def runtime_state(app: web.Application) -> dict[str, Any]:
 	return {
 		"ok": True,
 		"mode": mqtt.mode,
-		"data_source": app["data_source"].status(),
+		"data_source": app["data_source"].status() if app.get("data_source") else {"mode": mqtt.mode},
 		"mqtt": {
 			"broker": MQTT_BROKER,
 			"port": MQTT_PORT,
 			"connected": bool(getattr(mqtt.client, "is_connected", lambda: False)()),
 		},
 		"last_seen_at": snapshot.get("last_seen_at"),
+		"freshness": snapshot.get("freshness", {}),
+		"historical": snapshot.get("historical"),
 		"runtime": snapshot.get("runtime", {}),
 		"devices": app["devices"].get_device_status_report(),
 		"sensors": mqtt.get_sensor_readings_snapshot(),
 		"network": mqtt.get_network_snapshot(),
-		"ai": app["ai_publisher"].detector.latest(),
+		"ai": current_ai(app["ai_publisher"].detector.latest(), snapshot["freshness"]),
 	}
 
 
@@ -103,7 +106,8 @@ async def handle_runtime_status(request: web.Request) -> web.Response:
 
 
 async def handle_ai_latest(request: web.Request) -> web.Response:
-	return web.json_response(jsonable(request.app["ai_publisher"].detector.latest()))
+	snapshot = request.app["mqtt"].get_sensor_snapshot()
+	return web.json_response(jsonable(current_ai(request.app["ai_publisher"].detector.latest(), snapshot["freshness"])))
 
 
 async def handle_set_device_state(request: web.Request) -> web.Response:
@@ -116,7 +120,7 @@ async def handle_set_device_state(request: web.Request) -> web.Response:
 	body = await read_json(request)
 	if body is None or not isinstance(body.get("state"), bool):
 		return web.json_response({"ok": False, "error": "state must be boolean"}, status=400)
-	result = request.app["devices"].control_device_state(target, body["state"])
+	result = await asyncio.to_thread(request.app["devices"].control_device_state, target, body["state"])
 	return web.json_response(jsonable(result), status=200 if result.get("ok") else 409)
 
 
@@ -124,8 +128,8 @@ async def handle_rpc(request: web.Request) -> web.Response:
 	body = await read_json(request)
 	if not body or not body.get("method") or "params" not in body:
 		return web.json_response({"ok": False, "error": "method and params are required"}, status=400)
-	request.app["mqtt"].publish_rpc(body["method"], body["params"])
-	return web.json_response({"ok": True, "method": body["method"], "params": body["params"]})
+	result = await asyncio.to_thread(request.app["mqtt"].publish_rpc, body["method"], body["params"])
+	return web.json_response(jsonable(result), status=200 if result.get("ok") else 409)
 
 
 async def handle_sensor_write(request: web.Request) -> web.Response:
@@ -138,16 +142,20 @@ async def handle_sensor_write(request: web.Request) -> web.Response:
 	value = (body or {}).get("value")
 	if isinstance(value, bool) or not isinstance(value, int | float):
 		return web.json_response({"ok": False, "error": "value must be numeric"}, status=400)
-	request.app["mqtt"].publish_rpc("setSensorValue", {"sensor": sensor, "value": value})
-	request.app["data_source"].set_override(sensor, float(value))
-	return web.json_response({"ok": True, "sensor": sensor, "value": value})
+	mqtt = request.app["mqtt"]
+	if request.app.get("data_source"):
+		request.app["data_source"].set_override(sensor, float(value))  # built-in simulator
+	result = await asyncio.to_thread(mqtt.publish_rpc, "setSensorValue", {"sensor": sensor, "value": value})
+	if not result.get("ok") and request.app.get("data_source") and time.time() - mqtt.last_local_ingest >= 15:
+		result = {"ok": True, "reason": "simulator_override", "sensor": sensor, "value": value}
+	return web.json_response(jsonable(result), status=200 if result.get("ok") else 409)
 
 
 def _activity_results(tool_results: list[dict]) -> list[dict]:
 	"""Shape set_device results the way the dashboard's activity log expects."""
 	out = []
 	for r in tool_results:
-		if r["name"] != "set_device":
+		if r["name"] != "set_device" or r["result"].get("error"):
 			continue
 		on = r["result"]["requested_state"] == "on"
 		for d in r["result"]["devices"]:

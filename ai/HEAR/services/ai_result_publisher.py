@@ -67,6 +67,9 @@ class AiResultPublisher:
 				self._record_activity(result)
 
 	def publish(self, result: dict | None = None) -> None:
+		snapshot = self.mqtt.get_sensor_snapshot()
+		if snapshot.get("freshness", {}).get("data_fresh") is False:
+			return  # Do not heartbeat stale analysis as a new current observation.
 		result = result or self.detector.latest()
 		if result.get("event") == "no_data":
 			return

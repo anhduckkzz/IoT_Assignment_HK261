@@ -1,5 +1,8 @@
 let websocket;
 let reconnectTimer;
+let statusTimer;
+let controlTimer;
+let pendingControl;
 
 const gateway = getWebSocketGateway();
 const statusEl = document.getElementById("connection-status");
@@ -13,6 +16,18 @@ const CONFIG_ALIASES = {
 };
 
 document.addEventListener("DOMContentLoaded", () => {
+	document.querySelectorAll("[data-target]").forEach(button => {
+		button.disabled = true;
+		button.addEventListener("click", () => {
+			const requestId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+			const command = {type: "set_local_state", target: button.dataset.target, state: button.dataset.state === "true", request_id: requestId};
+			if (pendingControl || !sendPayload(command)) return;
+			pendingControl = command;
+			setControlsEnabled(false);
+			document.getElementById("control-result").textContent = "Waiting for firmware acknowledgement…";
+			controlTimer = setTimeout(() => finishControl("Timeout: device state is unknown."), 3000);
+		});
+	});
 	const configForm = document.getElementById("configForm");
 	if (configForm) {
 		configForm.addEventListener("submit", function (event) {
@@ -32,7 +47,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			if (sendPayload(payload)) {
 				alert("Configuration sent. Device will save and restart.");
 			} else {
-				alert("Offline Test Mode. Data captured: " + JSON.stringify(payload));
+				alert("Disconnected. Configuration was not sent.");
 			}
 		});
 	}
@@ -106,7 +121,6 @@ function sendPayload(payload) {
 		return true;
 	}
 
-	console.info("[BoardHost] Payload captured without WebSocket:", payload);
 	return false;
 }
 
@@ -121,9 +135,17 @@ function initWebSocket() {
 
 	websocket.onopen = () => {
 		setConnectionStatus("Device Connected", "connected");
+		setControlsEnabled(true);
+		sendPayload({type: "get_status"});
+		clearInterval(statusTimer);
+		statusTimer = setInterval(() => sendPayload({type: "get_status"}), 1000);
 	};
 
 	websocket.onclose = () => {
+		clearInterval(statusTimer);
+		finishControl("Disconnected: device state is unknown.");
+		setControlsEnabled(false);
+		["temperature", "humidity", "light", "state-fan", "state-relay", "state-rgb"].forEach(id => document.getElementById(id).textContent = "Unknown");
 		setConnectionStatus("Offline (Test Mode)", "disconnected");
 		reconnectTimer = setTimeout(initWebSocket, 3000);
 	};
@@ -138,6 +160,14 @@ function initWebSocket() {
 function onMessage(event) {
 	try {
 		const data = JSON.parse(event.data);
+		if (data.type === "local_status") {
+			["temperature", "humidity", "light"].forEach(id => document.getElementById(id).textContent = typeof data[id] === "number" ? data[id].toFixed(1) : "Unknown");
+			["fan", "relay", "rgb"].forEach(id => document.getElementById(`state-${id}`).textContent = typeof data[id] === "boolean" ? (data[id] ? "On" : "Off") : "Unknown");
+		}
+		if (data.type === "control_ack" && pendingControl && data.request_id === pendingControl.request_id) {
+			const matches = data.ok === true && data.target === pendingControl.target && data.state === pendingControl.state && data.confirmation === "firmware_state_only";
+			finishControl(matches ? "Firmware state acknowledged; physical actuation has not been verified." : "Control failed or mismatched acknowledgement; state is unknown.");
+		}
 
 		if (data.type === "sys_info" || data.type === "settings" || data.page === "setting") {
 			const source = data.value || data;
@@ -148,6 +178,17 @@ function onMessage(event) {
 	} catch (error) {
 		console.error("[BoardHost] JSON parse error:", error);
 	}
+}
+
+function setControlsEnabled(enabled) {
+	document.querySelectorAll("[data-target]").forEach(button => button.disabled = !enabled);
+}
+
+function finishControl(message) {
+	clearTimeout(controlTimer);
+	pendingControl = null;
+	document.getElementById("control-result").textContent = message;
+	setControlsEnabled(Boolean(websocket && websocket.readyState === WebSocket.OPEN));
 }
 
 function populateForm(source) {

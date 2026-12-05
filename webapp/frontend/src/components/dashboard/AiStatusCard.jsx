@@ -27,7 +27,10 @@ const AiStatusCard = () => {
         setResult(data);
         setError('');
       } catch (err) {
-        if (active) setError(err.message || 'HEAR AI is not reachable');
+        if (active) {
+          setResult(null);
+          setError(err.message || 'HEAR AI is not reachable');
+        }
       }
     };
     load();
@@ -39,12 +42,12 @@ const AiStatusCard = () => {
   }, []);
 
   const style = STYLES[result?.status] || STYLES.unknown;
-  const score = Number(result?.score);
+  const score = result?.score === null || result?.score === undefined ? NaN : Number(result.score);
   const percent = Number.isFinite(score) ? Math.round(Math.max(0, Math.min(1, score)) * 100) : 0;
   const details = Array.isArray(result?.details) ? result.details : [];
   const updated = result?.ts ? new Date(result.ts).toLocaleTimeString('vi-VN') : null;
   const ml = result?.ml || {};
-  const mlScore = Number(ml.score);
+  const mlScore = ml.score === null || ml.score === undefined ? NaN : Number(ml.score);
   const mlText = !ml.available
     ? 'Model: not loaded (rules + z-score)'
     : ml.warming_up

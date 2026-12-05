@@ -8,9 +8,10 @@ if str(HEAR_DIR) not in sys.path:
 
 import copy
 import json
-import random
 import threading
 import time
+import uuid
+import os
 from datetime import UTC, datetime
 
 
@@ -27,6 +28,8 @@ from config import (
 )
 from domain.devices.device_catalog import DEVICE_STATE_ATTRIBUTES
 from telemetry.history import TelemetryHistory
+from telemetry.freshness import assess, null_values
+import math
 
 class MQTTManager:
 	def __init__(
@@ -48,16 +51,27 @@ class MQTTManager:
 		self.client.on_message = self.on_message
 		self.client.on_subscribe = self.on_subscribe
 		self.client.on_publish = self.on_publish
+		self.client.on_disconnect = self.on_disconnect
+		self._pending_lock = threading.Lock()
+		self._pending = {}
+		self.rpc_timeout = max(0.05, float(os.getenv("RPC_TIMEOUT_SECONDS", "3")))
 		self.latest_sensor_data = {}
+		self.latest_metadata = {}
+		try:
+			self.freshness_seconds = float(os.getenv("TELEMETRY_FRESHNESS_SECONDS", "15"))
+			if not math.isfinite(self.freshness_seconds) or self.freshness_seconds <= 0:
+				raise ValueError()
+		except ValueError:
+			self.freshness_seconds = 15.0
+		self._require_telemetry_after_disconnect = False
+		self._device_seen = {}
+		self._attribute_seen = {}
 		# Callbacks fed with every normalized telemetry snapshot (AI event detector)
 		self._telemetry_listeners: list = []
 		# On/off states reported by the firmware as client attributes
 		# (fan_state, rgb_state) after each setStateXXX RPC.
 		self.attribute_device_states: dict[str, bool] = {}
-		# RPC responses published by the board on v1/devices/me/rpc/response/<id>
-		self._rpc_responses: dict[str, str] = {}
-		self._rpc_cond = threading.Condition()
-		# Set by api_server: real (CoreIOT) / sim selection. None = plain MODE from .env.
+		# Set by api_server: real / sim selection. None = plain MODE from .env.
 		self.data_source = None
 		self.last_local_ingest = 0.0
 		self.last_local_real = 0.0
@@ -86,10 +100,11 @@ class MQTTManager:
 		if isinstance(value, bool) or value is None:
 			return None
 		if isinstance(value, int | float):
-			return value
+			return value if math.isfinite(value) else None
 		if isinstance(value, str):
 			try:
-				return float(value.strip())
+				number = float(value.strip())
+				return number if math.isfinite(number) else None
 			except ValueError:
 				return None
 		return None
@@ -208,7 +223,7 @@ class MQTTManager:
 	def on_connect(self, client, userdata, flags, rc):
 		client.subscribe(MQTT_SUBSCRIBE_TOPIC, qos=0)
 		client.subscribe(TOPIC_ATTRIBUTES, qos=0)
-		client.subscribe("v1/devices/me/rpc/response/+", qos=0)
+		client.subscribe(MQTT_RPC_REQUEST_TOPIC_PREFIX.replace("/request", "/response") + "/+", qos=0)
 		# Upon connection, subscribe to all topics (#)
 		# print("[ OK ] Client Connected.")
 
@@ -219,53 +234,75 @@ class MQTTManager:
 
 	def on_message(self, client, userdata, msg):
 		topic = msg.topic
-		payload = msg.payload.decode("utf-8")
+		try:
+			payload = msg.payload.decode("utf-8")
+		except UnicodeDecodeError:
+			return
 
 		if "telemetry" in topic:
 			# Log sensor data received from ESP32 (for debugging)
 			# print(f"[ INFO ] [Sensor data] {payload}")
 			try:
 				parsed = json.loads(payload)
+				if not isinstance(parsed, dict):
+					return
 				# replay_telemetry.py marks its samples "simulated"; anything else on the local
 				# broker is the board (directly or through the gateway) and counts as real
-				simulated = bool(parsed.pop("simulated", False)) if isinstance(parsed, dict) else False
-				force_sim = bool(self.data_source and self.data_source.setting == "sim") or MODE == "sim" and not self.data_source
-				kind = "sim" if simulated or force_sim else "real"
-				self.ingest_telemetry(parsed, "mqtt", kind, topic=topic)
+				simulated = bool(parsed.pop("simulated", False))
+				force_sim = bool(self.data_source and self.data_source.setting == "sim") or (MODE == "sim" and not self.data_source)
+				self.ingest_telemetry(parsed, "mqtt", "sim" if simulated or force_sim else "real", topic=topic)
 			except Exception as e:
 				print("JSON parse error:", e)
 
 		elif topic == TOPIC_ATTRIBUTES:
 			self._handle_attributes(payload)
 
-		elif "response" in topic:
-			print(f"[ OK ] [Feedback circuit] Topic: {topic} | Data: {payload}")
-			with self._rpc_cond:
-				self._rpc_responses[topic.rsplit("/", 1)[-1]] = payload
-				self._rpc_cond.notify_all()
+		elif topic.startswith(MQTT_RPC_REQUEST_TOPIC_PREFIX.replace("/request", "/response") + "/"):
+			try:
+				value = json.loads(payload)
+			except (ValueError, UnicodeError):
+				return
+			with self._pending_lock:
+				pending = self._pending.get(topic.rsplit("/", 1)[-1])
+				if pending is not None:
+					pending["response"] = value
+					pending["reason"] = "acknowledged"
+					pending["event"].set()
 		else:
 			pass
 
 	@property
 	def mode(self) -> str:
-		"""Current data source kind: 'real' (board via CoreIOT) or 'sim'."""
+		"""Current data source kind: 'real' (board) or 'sim'."""
 		return self.data_source.mode if self.data_source else MODE
 
 	def ingest_telemetry(self, parsed: dict, source: str, kind: str, *, topic: str = "", local: bool = True) -> None:
-		"""One telemetry sample (local broker, CoreIOT cloud or built-in simulator) enters here."""
+		"""One telemetry sample (local broker or the built-in simulator) enters here."""
+		normalized = self._normalize_sensor_payload(parsed)
+		sensors = normalized["sensors"]
+		readings = [sensors["dht20"]["temperature"], sensors["dht20"]["humidity"], sensors["light"]["value"]]
+		metadata = {key: parsed[key] for key in ("fw_state", "fw_error", "current_fw_title", "current_fw_version", "fw_title", "fw_version") if key in parsed}
+		if metadata:
+			self.latest_metadata = {"received_at": datetime.now(UTC).isoformat(), "values": metadata}
+		if not any(value is not None for value in readings):
+			return  # Metadata/invalid samples cannot renew sensor presence or erase history.
 		observed_at = datetime.now(UTC)
 		if local and source == "mqtt":
 			self.last_local_ingest = time.time()
 			if kind == "real":
 				self.last_local_real = time.time()
-		self.latest_sensor_data = self._normalize_sensor_payload(parsed)
+		self._require_telemetry_after_disconnect = False
+		self.latest_sensor_data = normalized
+		for name, value in self.latest_sensor_data.get("devices", {}).items():
+			if value.get("status") is not None:
+				self._device_seen[name] = observed_at.isoformat()
 		self._apply_attribute_device_states()
+		self.latest_sensor_data["last_seen_at"] = observed_at.isoformat()
 		for listener in list(self._telemetry_listeners):
 			try:
 				listener(self.latest_sensor_data)
 			except Exception as e:
 				print(f"[ WARNING ] Telemetry listener failed: {e}")
-		self.latest_sensor_data["last_seen_at"] = observed_at.isoformat()
 		self.latest_sensor_data["source_topic"] = topic or source
 		self.latest_sensor_data["runtime"] = {"mode": kind, "source": source, "source_kind": kind}
 		self.history.append(self.latest_sensor_data, recorded_at=observed_at)
@@ -283,6 +320,7 @@ class MQTTManager:
 			state = self._bool_value(parsed.get(attribute))
 			if state is not None:
 				self.attribute_device_states[device_key] = state
+				self._attribute_seen[device_key] = datetime.now(UTC).isoformat()
 		self._apply_attribute_device_states(overwrite=True)
 
 	def _apply_attribute_device_states(self, *, overwrite: bool = False) -> None:
@@ -290,13 +328,16 @@ class MQTTManager:
 		if not self.attribute_device_states:
 			return
 		devices = self.latest_sensor_data.setdefault("devices", {})
-		for device_key, state in self.attribute_device_states.items():
+		for device_key, state in list(self.attribute_device_states.items()):
+			if not assess(self._attribute_seen.get(device_key), True, self.freshness_seconds)["data_fresh"]:
+				continue
 			device = devices.get(device_key)
 			if not isinstance(device, dict):
 				device = {}
 				devices[device_key] = device
 			if overwrite or device.get("status") is None:
 				device["status"] = state
+				self._device_seen[device_key] = self._attribute_seen.get(device_key)
 
 	def on_publish(self, client, userdata, mid):
 		pass
@@ -327,52 +368,87 @@ class MQTTManager:
 			self.client.disconnect()
 			print("[ INFO ] MQTT Client disconnected")
 
+	def on_disconnect(self, client, userdata, rc, *args):
+		self._require_telemetry_after_disconnect = True
+		with self._pending_lock:
+			for pending in self._pending.values():
+				pending["reason"] = "mqtt_disconnected"
+				pending["event"].set()
+
 	def send_rpc_command(self, method_name, params):
-		"""Send commands to ESP32 via MQTT with JSON encoding"""
-		request_id = random.randint(1, 10000)  # Generate random ID for each request
-		topic = f"{MQTT_RPC_REQUEST_TOPIC_PREFIX}/{request_id}"
+		"""Wait for a matching device response, never interpret publish as ACK.
 
-		# Encode data as JSON
-		payload = {"method": method_name, "params": params}
-		json_payload = json.dumps(payload)
+		Call from worker threads, not the paho callback or HTTP event loop.
+		ACK confirms firmware software state only, not physical actuation.
+		"""
+		request_id = "hear-" + uuid.uuid4().hex
+		result = {"ok": False, "request_id": request_id, "reason": "mqtt_disconnected",
+			"confirmation": "none", "physical_confirmed": False}
+		if not isinstance(method_name, str) or not method_name:
+			return {**result, "reason": "invalid_method"}
+		if method_name.startswith("setState") and type(params) is not bool:
+			return {**result, "reason": "state_must_be_boolean"}
+		if not self.client.is_connected():
+			return result
+		pending = {"event": threading.Event(), "reason": "timeout"}
+		with self._pending_lock:
+			self._pending[request_id] = pending
+		try:
+			try:
+				info = self.client.publish(f"{MQTT_RPC_REQUEST_TOPIC_PREFIX}/{request_id}",
+					json.dumps({"method": method_name, "params": params}))
+			except (OSError, RuntimeError, ValueError, TypeError):
+				return {**result, "reason": "publish_failed"}
+			if info.rc != mqtt.MQTT_ERR_SUCCESS:
+				return {**result, "reason": "publish_failed"}
+			pending["event"].wait(self.rpc_timeout)
+			reason = pending["reason"]
+			response = pending.get("response")
+			if reason == "acknowledged":
+				# On/off firmware response is a JSON boolean, strictly matching params.
+				valid = type(response) is bool and type(params) is bool and response is params
+				if method_name.startswith("getState"):
+					valid = type(response) is bool
+				elif method_name == "setSensorValue" and isinstance(params, dict):
+					valid = type(response) in (int, float) and response == params.get("value")
+				elif not method_name.startswith("setState"):
+					valid = response is not None and response == params
+				return {**result, "ok": valid, "reason": "acknowledged" if valid else "ack_mismatch",
+					"response": response, "confirmation": "firmware_ack" if valid else "none"}
+			return {**result, "reason": reason}
+		finally:
+			with self._pending_lock:
+				self._pending.pop(request_id, None)
 
-		# Publish to MQTT
-		self.client.publish(topic, json_payload)
-		print(f"[ INFO ] [Backend Send] Topic: {topic} | Data: {json_payload}")
-		return request_id
-
-	def wait_rpc_response(self, request_id, timeout: float = 3.0) -> str | None:
-		"""Wait until the board answers RPC request_id; None if it does not answer in time."""
-		key = str(request_id)
-		deadline = time.monotonic() + timeout
-		with self._rpc_cond:
-			while key not in self._rpc_responses:
-				remaining = deadline - time.monotonic()
-				if remaining <= 0:
-					return None
-				self._rpc_cond.wait(remaining)
-			return self._rpc_responses.pop(key)
-
-	# Alias for HEAR compatibility
 	def publish_rpc(self, method: str, params):
-		"""Alias for send_rpc_command() - used by HEAR. Returns the request id."""
 		return self.send_rpc_command(method, params)
 
 	def get_sensor_snapshot(self) -> dict:
-		"""Return a copy of the current sensor state - used by HEAR"""
-		return copy.deepcopy(self.latest_sensor_data)
+		"""Current values expire; raw samples stay available in history/historical."""
+		snapshot = copy.deepcopy(self.latest_sensor_data)
+		freshness = assess(snapshot.get("last_seen_at"), self.client.is_connected(), self.freshness_seconds)
+		if self._require_telemetry_after_disconnect:
+			freshness.update(data_fresh=False, status="awaiting_telemetry_after_reconnect")
+		snapshot["freshness"] = freshness
+		if not freshness["data_fresh"]:
+			snapshot["historical"] = {key: copy.deepcopy(snapshot.get(key, {})) for key in ("sensors", "devices", "network", "ai")}
+			for key in ("sensors", "devices", "network"):
+				snapshot[key] = null_values(snapshot.get(key, {}))
+		else:
+			for name, device in snapshot.get("devices", {}).items():
+				seen = self._device_seen.get(name, snapshot.get("last_seen_at"))
+				if not assess(seen, True, self.freshness_seconds)["data_fresh"]:
+					device["status"] = None
+		return snapshot
 
 	def get_device_snapshot(self) -> dict:
-		"""Return a copy of the latest device states."""
-		return copy.deepcopy(self.latest_sensor_data.get("devices", {}))
+		return self.get_sensor_snapshot().get("devices", {})
 
 	def get_network_snapshot(self) -> dict:
-		"""Return a copy of the latest network state."""
-		return copy.deepcopy(self.latest_sensor_data.get("network", {}))
+		return self.get_sensor_snapshot().get("network", {})
 
 	def get_sensor_readings_snapshot(self) -> dict:
-		"""Return a copy of the latest physical sensor readings."""
-		return copy.deepcopy(self.latest_sensor_data.get("sensors", {}))
+		return self.get_sensor_snapshot().get("sensors", {})
 
 
 # The local MQTT broker now lives in gateway/broker/broker.py.
