@@ -213,6 +213,9 @@ void mqtt_task(void *pvParameters) {
 			}
 
 			publish_telemetry(temp, hum, light);
+			// Periodic firmware readback also reconciles on-board web controls.
+			// Keep all PubSubClient calls on this task, not AsyncWebServer callbacks.
+			publish_states();
 		}
 
 		vTaskDelay(pdMS_TO_TICKS(10));
