@@ -8,7 +8,9 @@ if str(HERA_DIR) not in sys.path:
 
 import copy
 import json
-import random
+import threading
+import uuid
+import os
 from datetime import UTC, datetime
 
 
@@ -46,6 +48,10 @@ class MQTTManager:
 		self.client.on_message = self.on_message
 		self.client.on_subscribe = self.on_subscribe
 		self.client.on_publish = self.on_publish
+		self.client.on_disconnect = self.on_disconnect
+		self._pending_lock = threading.Lock()
+		self._pending = {}
+		self.rpc_timeout = max(0.05, float(os.getenv("RPC_TIMEOUT_SECONDS", "3")))
 		self.latest_sensor_data = {}
 		# Callbacks fed with every normalized telemetry snapshot (AI event detector)
 		self._telemetry_listeners: list = []
@@ -209,6 +215,7 @@ class MQTTManager:
 	def on_connect(self, client, userdata, flags, rc):
 		client.subscribe(MQTT_SUBSCRIBE_TOPIC, qos=0)
 		client.subscribe(TOPIC_ATTRIBUTES, qos=0)
+		client.subscribe(MQTT_RPC_REQUEST_TOPIC_PREFIX.replace("/request", "/response") + "/+", qos=0)
 		# Upon connection, subscribe to all topics (#)
 		# print("[ OK ] Client Connected.")
 
@@ -219,7 +226,10 @@ class MQTTManager:
 
 	def on_message(self, client, userdata, msg):
 		topic = msg.topic
-		payload = msg.payload.decode("utf-8")
+		try:
+			payload = msg.payload.decode("utf-8")
+		except UnicodeDecodeError:
+			return
 
 		if "telemetry" in topic:
 			# Log sensor data received from ESP32 (for debugging)
@@ -250,8 +260,17 @@ class MQTTManager:
 		elif topic == TOPIC_ATTRIBUTES:
 			self._handle_attributes(payload)
 
-		elif "response" in topic:
-			print(f"[ OK ] [Feedback circuit] Topic: {topic} | Data: {payload}")
+		elif topic.startswith(MQTT_RPC_REQUEST_TOPIC_PREFIX.replace("/request", "/response") + "/"):
+			try:
+				value = json.loads(payload)
+			except (ValueError, UnicodeError):
+				return
+			with self._pending_lock:
+				pending = self._pending.get(topic.rsplit("/", 1)[-1])
+				if pending is not None:
+					pending["response"] = value
+					pending["reason"] = "acknowledged"
+					pending["event"].set()
 		else:
 			pass
 
@@ -312,23 +331,59 @@ class MQTTManager:
 			self.client.disconnect()
 			print("[ INFO ] MQTT Client disconnected")
 
+	def on_disconnect(self, client, userdata, rc, *args):
+		with self._pending_lock:
+			for pending in self._pending.values():
+				pending["reason"] = "mqtt_disconnected"
+				pending["event"].set()
+
 	def send_rpc_command(self, method_name, params):
-		"""Send commands to ESP32 via MQTT with JSON encoding"""
-		request_id = random.randint(1, 10000)  # Generate random ID for each request
-		topic = f"{MQTT_RPC_REQUEST_TOPIC_PREFIX}/{request_id}"
+		"""Wait for a matching device response, never interpret publish as ACK.
 
-		# Encode data as JSON
-		payload = {"method": method_name, "params": params}
-		json_payload = json.dumps(payload)
+		Call from worker threads, not the paho callback or HTTP event loop.
+		ACK confirms firmware software state only, not physical actuation.
+		"""
+		request_id = "hear-" + uuid.uuid4().hex
+		result = {"ok": False, "request_id": request_id, "reason": "mqtt_disconnected",
+			"confirmation": "none", "physical_confirmed": False}
+		if not isinstance(method_name, str) or not method_name:
+			return {**result, "reason": "invalid_method"}
+		if method_name.startswith("setState") and type(params) is not bool:
+			return {**result, "reason": "state_must_be_boolean"}
+		if not self.client.is_connected():
+			return result
+		pending = {"event": threading.Event(), "reason": "timeout"}
+		with self._pending_lock:
+			self._pending[request_id] = pending
+		try:
+			try:
+				info = self.client.publish(f"{MQTT_RPC_REQUEST_TOPIC_PREFIX}/{request_id}",
+					json.dumps({"method": method_name, "params": params}))
+			except (OSError, RuntimeError, ValueError, TypeError):
+				return {**result, "reason": "publish_failed"}
+			if info.rc != mqtt.MQTT_ERR_SUCCESS:
+				return {**result, "reason": "publish_failed"}
+			pending["event"].wait(self.rpc_timeout)
+			reason = pending["reason"]
+			response = pending.get("response")
+			if reason == "acknowledged":
+				# On/off firmware response is a JSON boolean, strictly matching params.
+				valid = type(response) is bool and type(params) is bool and response is params
+				if method_name.startswith("getState"):
+					valid = type(response) is bool
+				elif method_name == "setSensorValue" and isinstance(params, dict):
+					valid = type(response) in (int, float) and response == params.get("value")
+				elif not method_name.startswith("setState"):
+					valid = response is not None and response == params
+				return {**result, "ok": valid, "reason": "acknowledged" if valid else "ack_mismatch",
+					"response": response, "confirmation": "firmware_ack" if valid else "none"}
+			return {**result, "reason": reason}
+		finally:
+			with self._pending_lock:
+				self._pending.pop(request_id, None)
 
-		# Publish to MQTT
-		self.client.publish(topic, json_payload)
-		print(f"[ INFO ] [Backend Send] Topic: {topic} | Data: {json_payload}")
-
-	# Alias for HERA compatibility
 	def publish_rpc(self, method: str, params):
-		"""Alias for send_rpc_command() - used by HERA"""
-		self.send_rpc_command(method, params)
+		return self.send_rpc_command(method, params)
 
 	def get_sensor_snapshot(self) -> dict:
 		"""Return a copy of the current sensor state - used by HERA"""

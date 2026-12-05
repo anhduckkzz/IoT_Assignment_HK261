@@ -97,7 +97,7 @@ async def handle_set_device_state(request: web.Request) -> web.Response:
 	body = await read_json(request)
 	if body is None or not isinstance(body.get("state"), bool):
 		return web.json_response({"ok": False, "error": "state must be boolean"}, status=400)
-	result = request.app["devices"].control_device_state(target, body["state"])
+	result = await asyncio.to_thread(request.app["devices"].control_device_state, target, body["state"])
 	return web.json_response(jsonable(result), status=200 if result.get("ok") else 409)
 
 
@@ -105,8 +105,8 @@ async def handle_rpc(request: web.Request) -> web.Response:
 	body = await read_json(request)
 	if not body or not body.get("method") or "params" not in body:
 		return web.json_response({"ok": False, "error": "method and params are required"}, status=400)
-	request.app["mqtt"].publish_rpc(body["method"], body["params"])
-	return web.json_response({"ok": True, "method": body["method"], "params": body["params"]})
+	result = await asyncio.to_thread(request.app["mqtt"].publish_rpc, body["method"], body["params"])
+	return web.json_response(jsonable(result), status=200 if result.get("ok") else 409)
 
 
 async def handle_sensor_write(request: web.Request) -> web.Response:
@@ -119,15 +119,15 @@ async def handle_sensor_write(request: web.Request) -> web.Response:
 	value = (body or {}).get("value")
 	if isinstance(value, bool) or not isinstance(value, int | float):
 		return web.json_response({"ok": False, "error": "value must be numeric"}, status=400)
-	request.app["mqtt"].publish_rpc("setSensorValue", {"sensor": sensor, "value": value})
-	return web.json_response({"ok": True, "sensor": sensor, "value": value})
+	result = await asyncio.to_thread(request.app["mqtt"].publish_rpc, "setSensorValue", {"sensor": sensor, "value": value})
+	return web.json_response(jsonable(result), status=200 if result.get("ok") else 409)
 
 
 def _activity_results(tool_results: list[dict]) -> list[dict]:
 	"""Shape set_device results the way the dashboard's activity log expects."""
 	out = []
 	for r in tool_results:
-		if r["name"] != "set_device":
+		if r["name"] != "set_device" or r["result"].get("error"):
 			continue
 		on = r["result"]["requested_state"] == "on"
 		for d in r["result"]["devices"]:

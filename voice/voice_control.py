@@ -84,9 +84,9 @@ def set_state(target: str, state: bool) -> str:
                       json={"state": state, "session_id": "voice", "user_id": "voice"}, timeout=15)
     data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     verb = "Đã bật" if state else "Đã tắt"
-    if r.ok and data.get("ok", True):
-        return f"{verb} {LABELS[target]}"
-    return f"Không điều khiển được {LABELS[target]}: {data.get('error') or r.status_code}"
+    if r.ok and data.get("ok") is True and data.get("confirmation") == "firmware_ack":
+        return f"Thiết bị đã phản hồi lệnh {'bật' if state else 'tắt'}: {LABELS[target]} (chưa xác nhận tải vật lý)"
+    return f"Không điều khiển được {LABELS[target]}: {data.get('reason') or data.get('error') or r.status_code}"
 
 
 def ask_assistant(text: str) -> str:

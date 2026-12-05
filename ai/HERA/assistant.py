@@ -32,6 +32,7 @@ from statistics import fmean
 from typing import Any
 
 import aiohttp
+import asyncio
 
 OPENROUTER_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/") + "/chat/completions"
 DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free"
@@ -154,14 +155,14 @@ class Assistant:
 					args = json.loads(call.get("function", {}).get("arguments") or "{}")
 				except json.JSONDecodeError:
 					args = {}
-				result = self.run_tool(name, args)
+				result = await asyncio.to_thread(self.run_tool, name, args)
 				tool_results.append({"name": name, "args": args, "result": result})
 				messages.append({
 					"role": "tool",
 					"tool_call_id": call.get("id", name),
 					"content": json.dumps(result, ensure_ascii=False, default=str),
 				})
-		if not reply:
+		if not reply or any(r["name"] == "set_device" and (r["result"].get("error") or any(not d.get("ok") for d in r["result"].get("devices", []))) for r in tool_results):
 			reply = self._fallback_reply(tool_results)
 		with self._lock:
 			self._memory[session_id].extend([{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
@@ -176,8 +177,13 @@ class Assistant:
 
 	# ----------------------------------------------------------------- tools
 	def run_tool(self, name: str, args: dict) -> dict:
+		if not isinstance(args, dict):
+			return {"error": "tool_arguments_must_be_object"}
 		if name == "set_device":
-			return self._set_device(args.get("devices") or [], bool(args.get("on")))
+			devices = args.get("devices")
+			if type(args.get("on")) is not bool or not isinstance(devices, list) or not devices or any(not isinstance(d, str) for d in devices):
+				return {"error": "set_device_requires_device_list_and_boolean_on"}
+			return self._set_device(devices, args["on"])
 		if name == "get_status":
 			return self._get_status()
 		if name == "get_history":
@@ -198,6 +204,9 @@ class Assistant:
 				"target": target,
 				"ok": bool(result.get("ok")),
 				"reason": result.get("reason"),
+				"confirmation": result.get("confirmation", "none"),
+				"physical_confirmed": False,
+				"request_ids": [c.get("request_id") for c in result.get("commands_sent", [])],
 				"commands_sent": [c.get("method") for c in result.get("commands_sent", [])],
 			})
 		return {"requested_state": "on" if on else "off", "devices": done}
@@ -280,6 +289,8 @@ class Assistant:
 		raise last_error or AssistantError("no model available")
 
 	async def _openrouter_post(self, body: dict) -> dict:
+		if not str(body.get("model", "")).endswith(":free"):
+			raise AssistantError("Only explicitly free models are allowed for HEAR tests")
 		key = (os.getenv("OPENROUTER_API_KEY") or "").strip()
 		if not key or key.startswith("<"):
 			raise AssistantError("OPENROUTER_API_KEY chưa được cấu hình trong .env")
@@ -299,7 +310,10 @@ class Assistant:
 	def _fallback_reply(tool_results: list[dict]) -> str:
 		for r in reversed(tool_results):
 			if r["name"] == "set_device":
+				if r["result"].get("error"):
+					return "Lệnh thiết bị không hợp lệ; chưa gửi lệnh điều khiển."
 				names = ", ".join(d.get("label", d["device"]) for d in r["result"]["devices"] if d.get("ok"))
 				state = "bật" if r["result"]["requested_state"] == "on" else "tắt"
-				return f"Đã {state} {names}." if names else "Không điều khiển được thiết bị."
+				failed = [d.get("label", d["device"]) for d in r["result"]["devices"] if not d.get("ok")]
+				return (f"Thiết bị đã phản hồi lệnh {state}: {names}. " if names else "") + ("Chưa xác nhận được: " + ", ".join(failed) + "." if failed else "")
 		return "Mình đã xử lý yêu cầu."

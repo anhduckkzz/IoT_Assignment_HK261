@@ -790,6 +790,9 @@ export const controlDeviceState = async (deviceTarget, enabled, options = {}) =>
 			session_id: user?.user_id || 'dashboard',
 		}),
 	}, 'HERA dashboard API');
+	if (!response.ok || response.confirmation !== 'firmware_ack') {
+		throw new Error(response.reason || 'Device command is unconfirmed; physical state is unknown.');
+	}
 	if (!options.skipActivityLog) {
 		await recordDeviceControlActivity(deviceTarget, enabled, {
 			...options,

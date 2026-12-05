@@ -34,6 +34,7 @@ class FakeMQTT:
 
 	def publish_rpc(self, method, params):
 		self.published.append((method, params))
+		return {"ok": True, "reason": "acknowledged", "response": params, "confirmation": "firmware_ack"}
 
 	def get_device_snapshot(self):
 		return dict(self.sensor_state["devices"])
@@ -75,8 +76,8 @@ def test_device_executor_sends_set_state_rpc():
 	assert ex.control_device_state("mini_fan", True)["ok"]
 	assert ex.control_device_state("relay", True)["ok"]
 	assert mqtt.published == [("setStateFAN", True), ("setStateRELAY", True)]
-	# already on -> no duplicate command
-	assert ex.control_device_state("neo_led", True)["reason"] == "already_in_requested_state"
+	# cached on must still send a fresh command
+	assert ex.control_device_state("neo_led", True)["reason"] == "acknowledged"
 	assert not ex.control_device_state("main_led", True)["ok"]
 
 
@@ -100,7 +101,7 @@ def test_assistant_multiple_devices_and_status():
 	)
 	bot = Assistant(mqtt, DeviceExecutor(mqtt), http_post=llm)
 	asyncio.run(bot.handle("tắt đèn với tivi", session_id="t2"))
-	assert mqtt.published == [("setStateRGB", False)], mqtt.published  # relay already off
+	assert mqtt.published == [("setStateRGB", False), ("setStateRELAY", False)], mqtt.published  # cache cannot replace ACK
 	result = asyncio.run(bot.handle("nhiệt độ bao nhiêu", session_id="t2"))
 	status = json.loads(llm.requests[3]["messages"][-1]["content"])
 	assert status["temperature_c"] == 29.5 and status["devices"]["fan"] is False
