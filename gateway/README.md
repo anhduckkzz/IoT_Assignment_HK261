@@ -8,7 +8,7 @@
  Board Yolo UNO ──MQTT──► Broker local (PC :1883) ◄──► coreiot_gateway.py ◄──MQTT──► CoreIOT
   (hoặc sim)               ▲            ▲                │  (token device)            (dashboard,
                            │            │                │                            RuleChain, alarm, OTA)
-                 HERA AI + API :3002   voice/            └─ proxy OTA :8080 ──HTTPS──► app.coreiot.io
+                 HEAR AI + API :3002   voice/            └─ proxy OTA :8080 ──HTTPS──► app.coreiot.io
                  (T09, N01, hear/ai/result; không database)
                            ▲
                  Dashboard web :5173 (T10, N06)
@@ -20,7 +20,7 @@
   - Token: **access token thật** của device `IoT_Assignment_HEAR` (broker local chấp nhận mọi token, nhưng OTA cần token thật).
 - `coreiot_gateway.py` đăng nhập CoreIOT bằng chính token đó nên CoreIOT coi gateway là device. Dashboard, RuleChain, alarm vẫn chạy như cũ, chỉ là lệnh đi qua gateway.
 - Chiều lên: telemetry, client attributes (`fan_state`...), yêu cầu shared attributes, phản hồi RPC, kết quả AI (`hear/ai/result` → `ai_status`, `ai_event`, `ai_score`, `ai_ml_score`, `ai_message`).
-- Chiều xuống: RPC (`setStateFAN/RELAY/RGB`), shared attributes (`fw_*` cho OTA, ngưỡng), phản hồi attributes.
+- Chiều xuống: RPC (`setStateFAN/RGB`), shared attributes (`fw_*` cho OTA, ngưỡng), phản hồi attributes.
 - **OTA (T14) qua gateway:** khi server là IP, firmware tải file ở `http://<IP>:8080/api/v1/<token>/firmware?...`. Gateway mở cổng 8080 và chuyển yêu cầu đó tới `https://app.coreiot.io`, nên OTA vẫn chạy mà không cần sửa firmware.
 - Dự phòng khi không có PC: đặt lại server `app.coreiot.io` trên trang cấu hình, board nối thẳng CoreIOT (dashboard, RuleChain, OTA vẫn chạy, chỉ mất AI và dashboard local).
 
@@ -45,4 +45,4 @@ Kiểm tra nhanh: gateway in `up v1/devices/me/telemetry ...` mỗi 5 s; bấm c
 
 ## Đã kiểm tra
 
-Đã chạy thử trên PC với thiết bị mô phỏng, Mosquitto làm broker local và một broker giả làm CoreIOT: telemetry lên, RPC từ "CoreIOT" xuống có phản hồi, `relay_state` lên, 6 bản tin `ai_*` lên, HERA điều khiển được qua broker. **Chưa thử với CoreIOT thật và board thật** (cần làm ở buổi lên trường).
+Đã chạy thử trên PC với thiết bị mô phỏng, Mosquitto làm broker local và một broker giả làm CoreIOT: telemetry lên, RPC từ "CoreIOT" xuống có phản hồi, `fan_state`/`rgb_state` lên, 6 bản tin `ai_*` lên, HEAR điều khiển được qua broker. **Chưa thử với CoreIOT thật và board thật** (cần làm ở buổi lên trường).

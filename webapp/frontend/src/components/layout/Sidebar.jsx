@@ -34,11 +34,11 @@ const Sidebar = ({ activePage, setActivePage, isExpanded, setIsExpanded }) => {
         }`}
       >
         <div className="px-6 mb-10">
-          <h1 className="text-2xl font-bold text-primary mb-1">H.E.R.A.</h1>
+          <h1 className="text-2xl font-bold text-primary mb-1">HEAR</h1>
           <p className="text-xs text-textMuted">
-            Home Environmental Resource
+            Home environment
             <br />
-            Assistant
+            monitoring and control
           </p>
         </div>
 

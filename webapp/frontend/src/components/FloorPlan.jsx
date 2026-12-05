@@ -4,7 +4,6 @@ import {
   Droplets,
   Fan,
   Lightbulb,
-  Plug,
   RefreshCw,
   SunMedium,
   Thermometer,
@@ -48,16 +47,6 @@ const markerDefinitions = [
     y: 6,
     target: 'mini_fan',
     Icon: Fan,
-  },
-  {
-    id: 'relay',
-    name: 'TV',
-    type: 'relay',
-    room: 'Living Room',
-    x: 32,
-    y: 25,
-    target: 'relay',
-    Icon: Plug,
   },
   {
     id: 'temperature',
@@ -268,7 +257,7 @@ function DevicePanel({
   }
 
   const isControllable = marker.target;
-  // Board actuators are on/off only (setStateRGB / setStateFAN / setStateRELAY)
+  // Board actuators are on/off only (setStateRGB / setStateFAN)
   const isDimmable = false;
   const mode = telemetry.mode || 'unknown';
   const controlDisabled = stale || !runtimeAvailable;
@@ -486,7 +475,7 @@ export default function FloorPlan() {
       } catch (error) {
         if (!cancelled) {
           setRuntimeError(
-            `${error.message || 'HERA dashboard API is unavailable'} Start backend\\HERA\\api_server.py for MQTT controls and assistant commands.`,
+            `${error.message || 'HEAR dashboard API is unavailable'} Start backend\\HEAR\\api_server.py for MQTT controls and assistant commands.`,
           );
         }
       }

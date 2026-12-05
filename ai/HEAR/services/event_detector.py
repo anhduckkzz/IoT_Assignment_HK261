@@ -40,7 +40,7 @@ from config import (
 	NORMAL_TEMP_MAX,
 	NORMAL_TEMP_MIN,
 )
-from core.logger import log_hera
+from core.logger import log_hear
 from services.ml_features import FEATURE_WINDOW, LONG_WINDOW, SENSORS, feature_vector
 from telemetry import sensor_value
 
@@ -112,14 +112,14 @@ def load_model():
 
 	path = Path(os.getenv("AI_MODEL_PATH") or ml_model.DEFAULT_MODEL_PATH)
 	if not path.exists():
-		log_hera(f"AI model not found at {path}; using z-score fallback")
+		log_hear(f"AI model not found at {path}; using z-score fallback")
 		return None
 	try:
 		model = ml_model.AnomalyModel.load(path)
 	except Exception as exc:  # missing scikit-learn, version mismatch, ...
-		log_hera(f"AI model could not be loaded ({exc}); using z-score fallback")
+		log_hear(f"AI model could not be loaded ({exc}); using z-score fallback")
 		return None
-	log_hera(f"AI model loaded: {path.name} ({model.info()['train_samples']} training samples)")
+	log_hear(f"AI model loaded: {path.name} ({model.info()['train_samples']} training samples)")
 	return model
 
 

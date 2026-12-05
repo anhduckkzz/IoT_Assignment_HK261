@@ -1,7 +1,7 @@
 """Measure ESP32 MQTT RPC round-trip latency on the local broker (gateway side).
 
 Taken from hera-aiot/evaluation/firmware_mqtt_rpc_latency.py and adapted to the
-new firmware RPC: setStateFAN / setStateRELAY / setStateRGB with a boolean
+new firmware RPC: setStateFAN / setStateRGB with a boolean
 param; the board answers "true"/"false" on v1/devices/me/rpc/response/<id>.
 
 Example (board or simulator connected to the PC broker):
@@ -90,7 +90,7 @@ def main() -> int:
 		)
 
 	client = mqtt.Client(
-		mqtt.CallbackAPIVersion.VERSION1, client_id=f"hera-rpc-latency-{int(time.time())}"
+		mqtt.CallbackAPIVersion.VERSION1, client_id=f"hear-rpc-latency-{int(time.time())}"
 	)
 	client.on_connect = on_connect
 	client.on_message = on_message

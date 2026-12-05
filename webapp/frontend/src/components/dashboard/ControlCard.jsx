@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Fan, Lightbulb, Plug } from 'lucide-react';
+import { Fan, Lightbulb } from 'lucide-react';
 import { getDeviceStatus } from '../../services/api';
 
 const controls = [
-	// Board actuators are on/off only (setStateRGB / setStateFAN / setStateRELAY)
+	// Board actuators are on/off only (setStateRGB / setStateFAN)
 	{ id: 'neo_led', label: 'RGB light', Icon: Lightbulb, hasSlider: false },
 	{ id: 'mini_fan', label: 'Fan living room', Icon: Fan, hasSlider: false },
-	{ id: 'relay', label: 'TV (relay)', Icon: Plug, hasSlider: false },
 ];
 
 const stateLabel = (value) => {

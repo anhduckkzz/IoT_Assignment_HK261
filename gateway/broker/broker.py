@@ -3,7 +3,7 @@
 Lay tu repo cu hera-aiot (backend/MQTT_Broker/mqtt_manager.py, phan amqtt Broker),
 tach rieng thanh mot file chi chay broker.
 
-Board ESP32, thiet bi mo phong, gateway CoreIOT, HERA AI va dashboard deu noi
+Board ESP32, thiet bi mo phong, gateway CoreIOT, HEAR AI va dashboard deu noi
 vao broker nay. Board dang nhap bang access token (username) nhu CoreIOT, broker
 cho phep ket noi an danh nen token nao cung duoc chap nhan.
 

@@ -5,7 +5,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv(dotenv_path=Path(__file__).resolve().parents[2] / ".env")
+_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(dotenv_path=_ROOT / ".env")
 
 
 def env_int(name: str, default: int) -> int:
@@ -31,7 +32,7 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 # ===================== MQTT (local broker on the gateway PC) =====================
 def env_mode() -> str:
 	"""sim: simulator / replay; real: physical board."""
-	raw = (os.getenv("MODE", "sim") or "sim").strip().lower()
+	raw = (os.getenv("MODE", "sim") or "sim").strip().lower()  # "auto" starts as sim, see core/data_source.py
 	return "real" if raw in {"real", "hardware", "device"} else "sim"
 
 

@@ -1,6 +1,6 @@
 """Tests for the HEAR gateway code (no broker, no network, no real LLM).
 
-Run from ai/HERA:  python tests/test_hear.py      (or: python -m pytest tests)
+Run from ai/HEAR:  python tests/test_hear.py      (or: python -m pytest tests)
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ class FakeMQTT:
 		self.history = TelemetryHistory(max_points=100)
 		self.sensor_state = {
 			"sensors": {"dht20": {"temperature": 29.5, "humidity": 62.0}, "light": {"value": 55.0}},
-			"devices": {"mini_fan": {"status": False}, "relay": {"status": False}, "neo_led": {"status": True}},
+			"devices": {"mini_fan": {"status": False}, "neo_led": {"status": True}},
 			"last_seen_at": datetime.now(UTC).isoformat(),
 		}
 
@@ -73,8 +73,7 @@ def test_device_executor_sends_set_state_rpc():
 	mqtt = FakeMQTT()
 	ex = DeviceExecutor(mqtt)
 	assert ex.control_device_state("mini_fan", True)["ok"]
-	assert ex.control_device_state("relay", True)["ok"]
-	assert mqtt.published == [("setStateFAN", True), ("setStateRELAY", True)]
+	assert mqtt.published == [("setStateFAN", True)]
 	# already on -> no duplicate command
 	assert ex.control_device_state("neo_led", True)["reason"] == "already_in_requested_state"
 	assert not ex.control_device_state("main_led", True)["ok"]
@@ -95,18 +94,18 @@ def test_assistant_turns_on_fan_through_tool_call():
 def test_assistant_multiple_devices_and_status():
 	mqtt = FakeMQTT()
 	llm = ScriptedLLM(
-		tool_call("set_device", {"devices": ["rgb", "relay"], "on": False}), text_reply("Đã tắt đèn và TV."),
+		tool_call("set_device", {"devices": ["rgb", "fan"], "on": False}), text_reply("Đã tắt đèn."),
 		tool_call("get_status", {}), text_reply("Nhiệt độ 29,5 độ."),
 	)
 	bot = Assistant(mqtt, DeviceExecutor(mqtt), http_post=llm)
-	asyncio.run(bot.handle("tắt đèn với tivi", session_id="t2"))
-	assert mqtt.published == [("setStateRGB", False)], mqtt.published  # relay already off
+	asyncio.run(bot.handle("tắt đèn với quạt", session_id="t2"))
+	assert mqtt.published == [("setStateRGB", False)], mqtt.published  # fan already off
 	result = asyncio.run(bot.handle("nhiệt độ bao nhiêu", session_id="t2"))
 	status = json.loads(llm.requests[3]["messages"][-1]["content"])
 	assert status["temperature_c"] == 29.5 and status["devices"]["fan"] is False
 	assert result["text"] == "Nhiệt độ 29,5 độ."
 	# memory: the second question is sent with the first exchange
-	assert any(m.get("content") == "tắt đèn với tivi" for m in llm.requests[2]["messages"])
+	assert any(m.get("content") == "tắt đèn với quạt" for m in llm.requests[2]["messages"])
 
 
 def test_assistant_falls_back_to_second_free_model():

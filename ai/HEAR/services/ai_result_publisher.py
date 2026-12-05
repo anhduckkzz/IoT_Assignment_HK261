@@ -18,7 +18,7 @@ import threading
 import time
 
 from config import AI_PUBLISH_INTERVAL_SECONDS, AI_RESULT_TOPIC
-from core.logger import log_hera
+from core.logger import log_hear
 from services.event_detector import EventDetector
 
 SEVERITY_BY_STATUS = {"critical": "danger", "warning": "warning", "normal": "info"}
@@ -75,14 +75,14 @@ class AiResultPublisher:
 
 	async def run(self) -> None:
 		"""Heartbeat loop started by api_server."""
-		log_hera(f"AI result publisher -> {AI_RESULT_TOPIC} every {AI_PUBLISH_INTERVAL_SECONDS:g}s")
+		log_hear(f"AI result publisher -> {AI_RESULT_TOPIC} every {AI_PUBLISH_INTERVAL_SECONDS:g}s")
 		while True:
 			await asyncio.sleep(AI_PUBLISH_INTERVAL_SECONDS)
 			if time.monotonic() - self._last_publish >= AI_PUBLISH_INTERVAL_SECONDS * 0.9:
 				try:
 					self.publish()
 				except Exception as exc:  # keep the loop alive
-					log_hera(f"AI result publish failed: {exc}")
+					log_hear(f"AI result publish failed: {exc}")
 
 	def _record_activity(self, result: dict) -> None:
 		status = result.get("status", "normal")
@@ -96,7 +96,7 @@ class AiResultPublisher:
 			"action": "AI Event" if status != "normal" else "AI Recovered",
 			"message": f"{result.get('message')}. {'; '.join(result.get('details') or [])}".strip(". "),
 			"actor_type": "system",
-			"actor_name": "HERA AI",
+			"actor_name": "HEAR AI",
 			"details": {
 				"event": result.get("event"),
 				"score": result.get("score"),

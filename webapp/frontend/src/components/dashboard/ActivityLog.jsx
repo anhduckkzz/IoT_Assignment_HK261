@@ -59,7 +59,7 @@ const severityStyles = {
 
 const triggerLabels = {
   web_dashboard: 'Web',
-  hera_assistant: 'H.E.R.A',
+  hear_assistant: 'HEAR',
   automation: 'Automation',
   schedule: 'Schedule',
   auth: 'Security',
@@ -73,7 +73,6 @@ const DEVICE_TARGET_LABELS = {
   neo_led: 'RGB light',
   ws2812: 'LED toilet',
   mini_fan: 'Fan living room',
-  relay: 'TV (relay)',
 };
 
 const DEVICE_TARGET_ROOMS = {
@@ -81,7 +80,6 @@ const DEVICE_TARGET_ROOMS = {
   neo_led: 'Bedroom',
   ws2812: 'Toilet',
   mini_fan: 'Living Room',
-  relay: 'Living Room',
 };
 
 const escapeRegExp = (value = '') => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -154,7 +152,7 @@ const relativeTime = (value) => {
 const getLogIcon = (log) => {
   if (log.severity === 'danger' || log.eventType === 'security') return ShieldAlert;
   if (log.severity === 'warning' || log.eventType === 'threshold') return AlertTriangle;
-  if (log.triggerSource === 'hera_assistant') return Bot;
+  if (log.triggerSource === 'hear_assistant') return Bot;
   if (log.action?.toLowerCase().includes('off') || log.severity === 'neutral') return XCircle;
   if (log.eventType === 'scene') return SlidersHorizontal;
   if (log.eventType === 'control') return Power;

@@ -5,8 +5,8 @@ three tools. The model either answers directly or calls tools; tool results are
 sent back and the model writes the final reply. At most MAX_TOOL_ROUNDS rounds.
 
 Tools
-  set_device(devices, on)   turn fan / relay / rgb on or off (firmware RPC
-                            setStateFAN / setStateRELAY / setStateRGB)
+  set_device(devices, on)   turn fan / rgb on or off (firmware RPC
+                            setStateFAN / setStateRGB)
   get_status()              current temperature, humidity, light, device states,
                             gateway AI result (T09) and on-board TinyML result
   get_history(minutes)      min / max / average of the sensors over the last minutes
@@ -43,7 +43,7 @@ REQUEST_TIMEOUT_S = 45
 # Messages that clearly need a tool (control or live data). If the model answers
 # one of these without calling a tool, it is asked again with tool_choice=required.
 NEEDS_TOOL = re.compile(
-	r"\b(bat|tat|mo|dong|quat|den|tivi|tv|relay|nhiet|do am|anh sang|bat thuong|trang thai|"
+	r"\b(bat|tat|mo|dong|quat|den|nhiet|do am|anh sang|bat thuong|trang thai|"
 	r"turn|switch|fan|light|temperature|humidity|status|anomal)\w*",
 )
 
@@ -53,11 +53,12 @@ def _fold(text: str) -> str:
 	return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
 
 # tool name -> HEAR device target (domain/devices/device_catalog.py)
-DEVICE_TARGETS = {"fan": "mini_fan", "relay": "relay", "rgb": "neo_led"}
-DEVICE_LABELS_VI = {"fan": "quạt", "relay": "relay (TV)", "rgb": "đèn RGB"}
+DEVICE_TARGETS = {"fan": "mini_fan", "rgb": "neo_led"}
+DEVICE_LABELS_VI = {"fan": "quạt", "rgb": "đèn RGB"}
 
 SYSTEM_PROMPT = """Bạn là HEAR, trợ lý nhà thông minh của nhóm (board Yolo UNO, nền tảng CoreIOT).
-Thiết bị điều khiển được (chỉ bật/tắt): fan = quạt, relay = TV/tivi/ổ cắm, rgb = đèn RGB (mọi "đèn").
+Thiết bị điều khiển được (chỉ bật/tắt): fan = quạt, rgb = đèn RGB (mọi "đèn").
+Màn hình LCD 16x2 trên board tự hiển thị số đo, trạng thái thiết bị, kết quả AI; không điều khiển được từ chat.
 Cảm biến: nhiệt độ và độ ẩm (DHT20), ánh sáng (% 0..100). Không có cảm biến gas.
 AI trên gateway đánh giá dữ liệu: normal / warning / critical, kèm sự kiện và điểm bất thường.
 
@@ -66,6 +67,7 @@ Quy tắc:
 - Mỗi câu hỏi về số đo, trạng thái thiết bị, bất thường hiện tại đều PHẢI gọi get_status (dữ liệu thay đổi liên tục, không dùng câu trả lời cũ).
 - Câu hỏi về một khoảng thời gian thì gọi get_history; không nói số phút thì dùng 10 phút.
 - Không bao giờ nói đã bật/tắt hay đưa ra số liệu nếu chưa có kết quả công cụ.
+- Nếu kết quả set_device có confirmed=false thì thiết bị chưa phản hồi: nói "đã gửi lệnh nhưng thiết bị chưa phản hồi", không được nói đã bật/tắt.
 - Trả lời ngắn gọn bằng tiếng Việt, văn bản thường, không dùng markdown."""
 
 TOOLS = [
@@ -73,8 +75,8 @@ TOOLS = [
 		"type": "function",
 		"function": {
 			"name": "set_device",
-			"description": "Bật/tắt một hoặc nhiều thiết bị: fan (quạt), relay (TV/tivi), rgb (đèn). "
-			"Chỉ đưa vào các thiết bị người dùng nhắc tới; 'tất cả' thì đưa cả 3.",
+			"description": "Bật/tắt một hoặc nhiều thiết bị: fan (quạt), rgb (đèn). "
+			"Chỉ đưa vào các thiết bị người dùng nhắc tới; 'tất cả' thì đưa cả 2.",
 			"parameters": {
 				"type": "object",
 				"properties": {
@@ -93,7 +95,7 @@ TOOLS = [
 		"type": "function",
 		"function": {
 			"name": "get_status",
-			"description": "Đọc nhiệt độ, độ ẩm, ánh sáng, trạng thái quạt/relay/đèn và kết quả AI hiện tại.",
+			"description": "Đọc nhiệt độ, độ ẩm, ánh sáng, trạng thái quạt/đèn và kết quả AI hiện tại.",
 			"parameters": {"type": "object", "properties": {}},
 		},
 	},
@@ -198,6 +200,7 @@ class Assistant:
 				"target": target,
 				"ok": bool(result.get("ok")),
 				"reason": result.get("reason"),
+				"confirmed": bool(result.get("confirmed", True)),
 				"commands_sent": [c.get("method") for c in result.get("commands_sent", [])],
 			})
 		return {"requested_state": "on" if on else "off", "devices": done}
@@ -223,7 +226,6 @@ class Assistant:
 			"data_age_seconds": age,
 			"devices": {
 				"fan": devices.get("mini_fan"),
-				"relay": devices.get("relay"),
 				"rgb": devices.get("neo_led"),
 			},
 			"ai": {
@@ -299,7 +301,13 @@ class Assistant:
 	def _fallback_reply(tool_results: list[dict]) -> str:
 		for r in reversed(tool_results):
 			if r["name"] == "set_device":
-				names = ", ".join(d.get("label", d["device"]) for d in r["result"]["devices"] if d.get("ok"))
+				devices = [d for d in r["result"]["devices"] if d.get("ok")]
 				state = "bật" if r["result"]["requested_state"] == "on" else "tắt"
-				return f"Đã {state} {names}." if names else "Không điều khiển được thiết bị."
+				done = ", ".join(d.get("label", d["device"]) for d in devices if d.get("confirmed", True))
+				silent = ", ".join(d.get("label", d["device"]) for d in devices if not d.get("confirmed", True))
+				if done and silent:
+					return f"Đã {state} {done}. Đã gửi lệnh tới {silent} nhưng thiết bị chưa phản hồi."
+				if silent:
+					return f"Đã gửi lệnh {state} {silent} nhưng thiết bị chưa phản hồi."
+				return f"Đã {state} {done}." if done else "Không điều khiển được thiết bị."
 		return "Mình đã xử lý yêu cầu."

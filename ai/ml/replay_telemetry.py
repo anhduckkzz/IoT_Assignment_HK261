@@ -2,8 +2,8 @@
 
 Publishes rows of ai/ml/data/mock_telemetry.csv (test split, with labelled
 anomalies) as firmware telemetry {"temperature", "humidity", "light"} on
-v1/devices/me/telemetry, and answers setStateFAN / setStateRELAY / setStateRGB
-like the firmware (RPC response + client attributes fan_state, relay_state,
+v1/devices/me/telemetry, and answers setStateFAN / setStateRGB
+like the firmware (RPC response + client attributes fan_state,
 rgb_state). Start it instead of the board to show the gateway AI detecting
 anomalies on the web dashboard and on CoreIOT (through coreiot_gateway.py).
 
@@ -67,11 +67,11 @@ def main() -> int:
 		else:
 			raise SystemExit(f"no anomaly of type {a.anomaly!r} in the data")
 
-	state = {"FAN": False, "RELAY": False, "RGB": False}
-	client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="hera-replay-board")
+	state = {"FAN": False, "RGB": False}
+	client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="hear-replay-board")
 
 	def attributes() -> str:
-		return json.dumps({"fan_state": state["FAN"], "relay_state": state["RELAY"], "rgb_state": state["RGB"]})
+		return json.dumps({"fan_state": state["FAN"], "rgb_state": state["RGB"]})
 
 	def on_connect(c, u, f, rc, p=None):
 		print("broker:", "connected" if rc == 0 else f"failed {rc}")
@@ -103,6 +103,7 @@ def main() -> int:
 		while True:
 			r = rows[i % len(rows)]
 			payload = {k: float(r[k]) for k in ("temperature", "humidity", "light")}
+			payload["simulated"] = True  # HEAR shows SIM for replayed data
 			client.publish("v1/devices/me/telemetry", json.dumps(payload))
 			tag = f"  <- {r['anomaly_type']}" if r["anomaly_type"] else ""
 			print(f"{r['ts'][11:19]} T={payload['temperature']:.2f} H={payload['humidity']:.2f} L={payload['light']:.0f}{tag}")

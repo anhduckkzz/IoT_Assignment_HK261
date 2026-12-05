@@ -15,7 +15,7 @@ Alarms: High temperature (Major, from `temp_threshold`), Low humidity (Warning, 
 
 ### Gateway AI results (T09)
 
-The AI on the PC (`ai/HERA`, see [ai/README.md](../ai/README.md)) publishes JSON on the local topic `hear/ai/result`; `coreiot_gateway.py` forwards it as telemetry:
+The AI on the PC (`ai/HEAR`, see [ai/README.md](../ai/README.md)) publishes JSON on the local topic `hear/ai/result`; `coreiot_gateway.py` forwards it as telemetry:
 
 | Key | Meaning |
 |---|---|
@@ -43,8 +43,8 @@ The board can connect to CoreIOT directly, or through the gateway on the PC (rec
 ## Device protocol
 
 - Telemetry: `v1/devices/me/telemetry` with `temperature` (°C), `humidity` (%), `light` (% 0..100), plus `anomaly_class`, `anomaly_label` and `anomaly_conf` from the TinyML model
-- Downlink RPC: `setStateFAN`, `setStateRELAY`, `setStateRGB` (params true/false), `getState*`
-- After a state change the device sends the client attributes `fan_state`, `relay_state` and `rgb_state`
+- Downlink RPC: `setStateFAN`, `setStateRGB` (params true/false), `getState*`
+- After a state change the device sends the client attributes `fan_state` and `rgb_state`
 
 ## Run
 

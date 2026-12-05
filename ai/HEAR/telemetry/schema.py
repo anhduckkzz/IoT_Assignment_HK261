@@ -1,7 +1,7 @@
 """Nested telemetry schema helpers.
 
 Canonical runtime payload follows backend/MQTT_Broker/mqtt_simulator.py:
-sensor values live under sensors.dht20 / sensors.light / sensors.gas and
+sensor values live under sensors.dht20 / sensors.light and
 device states live under devices.<device>.status.
 """
 
@@ -14,7 +14,6 @@ DEVICE_KEY_BY_TARGET = {
 	"main_led": "led",
 	"neo_led": "neo_led",
 	"ws2812": "ws2812",
-	"relay": "relay",
 	"mini_fan": "mini_fan",
 }
 
@@ -22,7 +21,6 @@ FLAT_DEVICE_STATUS_KEYS = {
 	"led": "led_status",
 	"neo_led": "neo_led_status",
 	"ws2812": "ws2812_status",
-	"relay": "relay_status",
 	"mini_fan": "mini_fan_status",
 }
 
@@ -50,13 +48,6 @@ def sensor_value(source: dict | None, sensor: str) -> Any:
 
 	if sensor == "light":
 		return _scalar(sensors.get("light"))
-
-	if sensor in {"gas", "gas_ppm"}:
-		return _scalar(sensors.get("gas", sensors.get("gas_ppm")))
-
-	if sensor == "gas_detected":
-		gas = _mapping(sensors.get("gas"))
-		return gas.get("detected", sensors.get("gas_detected"))
 
 	if sensor == "anomaly":
 		return sensors.get("anomaly", sensors.get("anomaly_score"))

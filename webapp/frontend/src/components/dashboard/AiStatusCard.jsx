@@ -27,7 +27,7 @@ const AiStatusCard = () => {
         setResult(data);
         setError('');
       } catch (err) {
-        if (active) setError(err.message || 'HERA AI is not reachable');
+        if (active) setError(err.message || 'HEAR AI is not reachable');
       }
     };
     load();

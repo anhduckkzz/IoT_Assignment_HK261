@@ -6,7 +6,7 @@ const scenes = [
     id: 'movie', 
     label: 'Movie Mode', 
     Icon: Clapperboard, 
-    desc: 'Dim lights, fan & TV on',
+    desc: 'Dim lights, fan on',
     bgColor: 'bg-[#E8F5E9] text-[#3A7D44]',
     iconColor: 'text-[#9DC08B]'
   },

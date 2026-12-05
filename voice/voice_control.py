@@ -1,16 +1,16 @@
-"""Voice control (N02): ra lenh bang giong noi de bat/tat quat, relay, den RGB.
+"""Voice control (N02): ra lenh bang giong noi de bat/tat quat, den RGB.
 
 Luong: micro -> SpeechRecognition (Google STT, tieng Viet) -> cau lenh van ban.
   * Cau lenh ro rang ("bat quat", "tat den", "bat tat ca") duoc hieu ngay tai
-    may (khong can LLM) va goi HERA API: POST /api/devices/<target>/state.
-    HERA gui RPC setStateFAN / setStateRELAY / setStateRGB xuong board.
+    may (khong can LLM) va goi HEAR API: POST /api/devices/<target>/state.
+    HEAR gui RPC setStateFAN / setStateRGB xuong board.
   * Cau khac (hoi nhiet do, "co bat thuong khong"...) gui sang tro ly LLM
     POST /api/assistant/message; cau tra loi duoc doc lai bang gTTS neu co --speak.
 
 Trong dashboard web cung co nut micro o khung chat (Web Speech API), dung chung
-HERA API nay.
+HEAR API nay.
 
-Chay (can HERA API: python ai/HERA/api_server.py):
+Chay (can HEAR API: python ai/HEAR/api_server.py):
   python voice/voice_control.py                 # nghe micro lien tuc
   python voice/voice_control.py --text "bật quạt"  # thu khong can micro
   python voice/voice_control.py --speak          # doc cau tra loi cua tro ly
@@ -27,18 +27,17 @@ import unicodedata
 
 import requests
 
-HERA_API = os.getenv("HERA_API_BASE_URL", "http://localhost:3002")
+HEAR_API = os.getenv("HEAR_API_BASE_URL", "http://localhost:3002")
 
-# target HERA -> cac tu khoa (da bo dau, chu thuong)
+# target HEAR -> cac tu khoa (da bo dau, chu thuong)
 TARGET_KEYWORDS = {
     "all_devices": ("tat ca", "moi thiet bi", "toan bo", "het"),
     "mini_fan": ("quat", "fan"),
-    "relay": ("relay", "ro le", "tivi", "ti vi", "tv"),
     "neo_led": ("den", "rgb", "light", "led"),
 }
 ON_WORDS = ("bat", "mo", "turn on", "on")
 OFF_WORDS = ("tat", "dong", "turn off", "off")
-LABELS = {"mini_fan": "quạt", "relay": "relay (TV)", "neo_led": "đèn RGB", "all_devices": "tất cả thiết bị"}
+LABELS = {"mini_fan": "quạt", "neo_led": "đèn RGB", "all_devices": "tất cả thiết bị"}
 
 
 def fold(text: str) -> str:
@@ -80,7 +79,7 @@ def parse_command(text: str) -> tuple[list[tuple[str, bool]], str]:
 
 
 def set_state(target: str, state: bool) -> str:
-    r = requests.post(f"{HERA_API}/api/devices/{target}/state",
+    r = requests.post(f"{HEAR_API}/api/devices/{target}/state",
                       json={"state": state, "session_id": "voice", "user_id": "voice"}, timeout=15)
     data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     verb = "Đã bật" if state else "Đã tắt"
@@ -90,7 +89,7 @@ def set_state(target: str, state: bool) -> str:
 
 
 def ask_assistant(text: str) -> str:
-    r = requests.post(f"{HERA_API}/api/assistant/message",
+    r = requests.post(f"{HEAR_API}/api/assistant/message",
                       json={"text": text, "session_id": "voice", "user_id": "voice", "source": "voice"},
                       timeout=60)
     data = r.json()
@@ -101,12 +100,12 @@ def ask_assistant(text: str) -> str:
 
 def speak(text: str) -> None:
     try:
-        r = requests.post(f"{HERA_API}/api/assistant/tts", json={"text": text, "lang": "vi"}, timeout=30)
+        r = requests.post(f"{HEAR_API}/api/assistant/tts", json={"text": text, "lang": "vi"}, timeout=30)
         r.raise_for_status()
     except requests.RequestException as e:
         print("TTS loi:", e)
         return
-    path = os.path.join(tempfile.gettempdir(), "hera_voice_reply.mp3")
+    path = os.path.join(tempfile.gettempdir(), "hear_voice_reply.mp3")
     with open(path, "wb") as fh:
         fh.write(r.content)
     if os.name == "nt":
@@ -121,7 +120,7 @@ def handle(text: str, use_speak: bool) -> str:
         reply = ". ".join(set_state(t, s) for t, s in actions)
     else:
         reply = ask_assistant(text)
-    print("HERA:", reply)
+    print("HEAR:", reply)
     if use_speak:
         speak(reply)
     return reply
@@ -147,7 +146,7 @@ def listen_loop(use_speak: bool, language: str) -> None:
             try:
                 handle(text, use_speak)
             except requests.RequestException as e:
-                print("Khong goi duoc HERA API:", e)
+                print("Khong goi duoc HEAR API:", e)
 
 
 def main() -> None:

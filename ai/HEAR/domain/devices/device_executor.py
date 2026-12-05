@@ -1,8 +1,9 @@
-"""Deterministic device side effects for HERA physical control."""
+"""Deterministic device side effects for HEAR physical control."""
 
 from __future__ import annotations
 
 import threading
+import time
 from typing import Any
 
 from core.mqtt_service import MQTTService
@@ -17,6 +18,10 @@ from domain.devices.device_catalog import (
 	normalize_color_value,
 	normalize_device_target,
 )
+
+
+# How long to wait for the board to answer a setStateXXX command.
+RPC_CONFIRM_TIMEOUT_S = 3.0
 
 
 class DeviceExecutor:
@@ -158,7 +163,7 @@ class DeviceExecutor:
 				unchanged.append(label)
 				continue
 			rpc_method, rpc_params = self._state_rpc_payload(method, device_key, state)
-			self.mqtt.publish_rpc(rpc_method, rpc_params)
+			request_id = self.mqtt.publish_rpc(rpc_method, rpc_params)
 			changed.append(label)
 			commands_sent.append(
 				{
@@ -167,10 +172,23 @@ class DeviceExecutor:
 					"expected_state": state,
 					"device_key": device_key,
 					"label": label,
+					"request_id": request_id,
 				}
 			)
 
-		if changed and unchanged:
+		# Do not claim success before the board answers (it replies on rpc/response/<id>).
+		deadline = time.monotonic() + RPC_CONFIRM_TIMEOUT_S
+		wait = getattr(self.mqtt, "wait_rpc_response", None)
+		for command in commands_sent:
+			response = None
+			if callable(wait) and command.get("request_id") is not None:
+				response = wait(command["request_id"], max(0.0, deadline - time.monotonic()))
+			command["confirmed"] = response is not None
+		confirmed = all(c["confirmed"] for c in commands_sent) if commands_sent else True
+
+		if changed and not confirmed:
+			reason = "no_device_response"
+		elif changed and unchanged:
 			reason = "partially_changed"
 		elif changed:
 			reason = "state_changed"
@@ -182,6 +200,7 @@ class DeviceExecutor:
 			"reason": reason,
 			"target": target,
 			"requested_state": state,
+			"confirmed": confirmed,
 			"states_before": states_before,
 			"states_after": self.get_device_status_report(),
 			"changed": changed,
@@ -319,7 +338,7 @@ class DeviceExecutor:
 
 	@staticmethod
 	def _state_rpc_payload(method: str, device_key: str, state: bool) -> tuple[str, Any]:
-		# Firmware convention: setStateFAN / setStateRELAY / setStateRGB, params bool
+		# Firmware convention: setStateFAN / setStateRGB, params bool
 		return method, bool(state)
 
 	def _sensor_value(self, sensor: str) -> Any:
@@ -339,14 +358,6 @@ class DeviceExecutor:
 		if sensor == "light":
 			light = sensors.get("light")
 			return light.get("value") if isinstance(light, dict) else light
-		if sensor == "gas":
-			gas = sensors.get("gas")
-			return gas.get("value") if isinstance(gas, dict) else gas
-		if sensor == "gas_detected":
-			gas = sensors.get("gas")
-			if isinstance(gas, dict) and "detected" in gas:
-				return gas.get("detected")
-			return sensors.get("gas_detected")
 		return sensors.get(sensor)
 
 	@staticmethod

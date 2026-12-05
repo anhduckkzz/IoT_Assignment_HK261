@@ -3,12 +3,12 @@
 Input : CSV with columns ts, split, temperature, humidity, light, label, anomaly_type
         (ai/ml/generate_mock_data.py, or real data exported with export_coreiot_telemetry.py
         where every row is split=train, label=0).
-Output: ai/HERA/models/anomaly_iforest.joblib   model bundle loaded by the gateway
+Output: ai/HEAR/models/anomaly_iforest.joblib   model bundle loaded by the gateway
         ai/ml/results/metrics.json               evaluation numbers for the report
 
-Model : ai/HERA/services/ml_model.py: Isolation Forest + robust z-score, trained
+Model : ai/HEAR/services/ml_model.py: Isolation Forest + robust z-score, trained
         only on normal data (unsupervised) on the 14 features of
-        ai/HERA/services/ml_features.py; see that file for the calibration.
+        ai/HEAR/services/ml_features.py; see that file for the calibration.
 
 Baseline for comparison: the fixed threshold rules (temperature > 35 degC,
 humidity < 30 % or > 80 %), i.e. what the gateway did before the model.
@@ -34,7 +34,7 @@ import sklearn
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "ai" / "HERA"))
+sys.path.insert(0, str(ROOT / "ai" / "HEAR"))
 from services.ml_features import (  # noqa: E402
 	FEATURE_NAMES,
 	FEATURE_WINDOW,
@@ -46,7 +46,7 @@ from services.ml_model import AnomalyModel  # noqa: E402
 
 INTERVAL_S = 5
 DEFAULT_DATA = ROOT / "ai" / "ml" / "data" / "mock_telemetry.csv"
-DEFAULT_MODEL = ROOT / "ai" / "HERA" / "models" / "anomaly_iforest.joblib"
+DEFAULT_MODEL = ROOT / "ai" / "HEAR" / "models" / "anomaly_iforest.joblib"
 DEFAULT_RESULTS = ROOT / "ai" / "ml" / "results" / "metrics.json"
 
 

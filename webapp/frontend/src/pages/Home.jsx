@@ -6,6 +6,7 @@ import EnvironmentCards from '../components/dashboard/EnvironmentCards';
 import AiStatusCard from '../components/dashboard/AiStatusCard';
 import SceneCards from '../components/dashboard/SceneCards';
 import ActivityLog from '../components/dashboard/ActivityLog';
+import RuntimeBadge from '../components/dashboard/RuntimeBadge';
 import FloorPlan from '../components/FloorPlan'; 
 
 import {
@@ -20,7 +21,6 @@ import {
 const DEVICE_LABELS = {
   neo_led: 'RGB light',
   mini_fan: 'Fan living room',
-  relay: 'TV (relay)',
 };
 
 const SCENE_LABELS = {
@@ -182,7 +182,6 @@ const Home = ({ user }) => {
         await Promise.all([
           controlDeviceState('neo_led', false, sceneActivity),
           controlDeviceState('mini_fan', true, sceneActivity),
-          controlDeviceState('relay', true, sceneActivity),
         ]);
       } 
       else if (sceneId === 'sleep') {
@@ -194,7 +193,6 @@ const Home = ({ user }) => {
         await Promise.all([
           controlDeviceState('neo_led', false, sceneActivity),
           controlDeviceState('mini_fan', false, sceneActivity),
-          controlDeviceState('relay', false, sceneActivity),
         ]);
       }
       await sceneLogPromise;
@@ -246,7 +244,7 @@ const Home = ({ user }) => {
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <h2 className="break-words text-2xl font-semibold leading-tight text-textMain sm:text-3xl">
-              HERA Smart Home
+              HEAR Smart Home
             </h2>
             <p className="text-textMuted mt-1">
               {currentTime.toLocaleDateString('en-US', {
@@ -256,6 +254,7 @@ const Home = ({ user }) => {
           </div>
 
           <div className="shrink-0 text-left sm:text-right">
+            <RuntimeBadge />
             <h3 className="text-xl text-textMain sm:text-2xl">
               {currentTime.toLocaleTimeString('en-US', {
                 hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
@@ -293,11 +292,11 @@ const Home = ({ user }) => {
         type="button"
         onClick={openRightSidebar}
         aria-label="Expand right sidebar"
-        title="Open H.E.R.A panel"
+        title="Open HEAR panel"
         className={`fixed right-3 top-3 z-40 inline-flex h-10 items-center gap-2 rounded-full border border-gray-100 bg-white/95 px-3 text-sm font-semibold text-[#3A7D44] shadow-md backdrop-blur transition-all duration-300 hover:bg-[#E8F5E9] sm:right-4 sm:top-4 ${shouldRenderRightSidebar ? 'pointer-events-none translate-x-3 scale-95 opacity-0' : 'translate-x-0 scale-100 opacity-100'}`}
       >
         <ChevronLeft size={16} />
-        <span>H.E.R.A</span>
+        <span>HEAR</span>
       </button>
 
       {/* CỘT PHẢI: AI Assistant & Activity Log */}
@@ -320,7 +319,7 @@ const Home = ({ user }) => {
                 onClick={() => setActiveRightTab('assistant')}
                 className={`min-w-0 flex-1 rounded-xl px-2 py-2.5 text-sm font-semibold transition-all duration-200 ${activeRightTab === 'assistant' ? 'bg-white text-[#3A7D44] shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
               >
-                H.E.R.A Assistant
+                HEAR Assistant
               </button>
               <button
                 type="button"

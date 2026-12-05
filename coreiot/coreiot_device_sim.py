@@ -1,7 +1,7 @@
 """HEAR - simulated device for CoreIOT (stands in for the real board when no hardware is available).
 
 Sends telemetry (temperature, humidity, light) and answers RPC for the 3 output
-devices (FAN, RELAY, RGB), using the same protocol as the ESP32 firmware.
+devices (FAN, RGB), using the same protocol as the ESP32 firmware.
 
 Two connection modes:
   --transport mqtt  (default) MQTT on port 1883, same as the firmware and LAB1
@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 HOST = os.getenv("COREIOT_HOST", "app.coreiot.io")
-OUTPUTS = ("FAN", "RELAY", "RGB")
+OUTPUTS = ("FAN", "RGB")
 
 
 def load_token() -> str:

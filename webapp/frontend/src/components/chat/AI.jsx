@@ -27,7 +27,7 @@ const chatHistoryToMessages = (items = []) =>
       isError: Boolean(item.isError || item.metadata?.is_error),
     }));
 
-const VOICE_REPLY_STORAGE_KEY = 'hera_voice_reply_enabled';
+const VOICE_REPLY_STORAGE_KEY = 'hear_voice_reply_enabled';
 
 const getStoredVoiceReplyPreference = () => {
   if (typeof window === 'undefined') return false;
@@ -201,7 +201,7 @@ const AiAssistant = () => {
 
     try {
       const response = await sendAssistantMessage(text, { source });
-      const assistantText = response.text || 'HERA completed the request.';
+      const assistantText = response.text || 'HEAR completed the request.';
       const assistantCreatedAt = new Date().toISOString();
       setMessages((prev) => [
         ...prev,
@@ -226,7 +226,7 @@ const AiAssistant = () => {
         console.warn('Failed to save assistant chat history:', error);
       });
     } catch (error) {
-      const assistantText = error.message || 'HERA runtime is unavailable.';
+      const assistantText = error.message || 'HEAR runtime is unavailable.';
       const assistantCreatedAt = new Date().toISOString();
       setMessages((prev) => [
         ...prev,
@@ -331,7 +331,7 @@ const AiAssistant = () => {
   return (
     <div className="flex h-full min-h-0 flex-col rounded-lg bg-white shadow-sm">
       <div className="border-b border-gray-100 p-4 sm:p-6">
-        <h3 className="text-lg font-semibold">H.E.R.A. Assistant</h3>
+        <h3 className="text-lg font-semibold">HEAR Assistant</h3>
         <p className="text-sm text-textMuted">Runtime command channel</p>
       </div>
 
@@ -369,7 +369,7 @@ const AiAssistant = () => {
             onKeyDown={(event) => {
               if (event.key === 'Enter') handleSend();
             }}
-            placeholder={isRecording ? 'Listening...' : 'Ask H.E.R.A. anything...'}
+            placeholder={isRecording ? 'Listening...' : 'Ask HEAR anything...'}
             className="min-w-0 flex-1 rounded-lg border border-[#e0ddd0] bg-[#f8f5e9] px-4 py-3 text-sm text-[#4a3f35] focus:border-[#3A7D44] focus:outline-none sm:px-5"
           />
           <button

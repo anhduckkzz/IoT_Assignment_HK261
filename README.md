@@ -1,17 +1,28 @@
 # IoT_Assignment_HK261
 
 CO3037 course project (HCMUT, HK261): monitoring and control through CoreIOT with the Yolo UNO board (ESP32-S3), HEAR topic.
-Devices: DHT20 (temperature, humidity), light sensor, fan, relay, WS2812 RGB LED.
+Devices: DHT20 (temperature, humidity), light sensor, fan, WS2812 RGB LED, 16x2 I2C LCD (4 auto-rotating pages: readings with room status, device states, AI result, WiFi/CoreIOT link).
+
+## LCD (16x2, I2C)
+
+Plug the LCD into an I2C port (shares SDA 11 / SCL 12 with the DHT20). Default address `0x21` (OhStem module); set `LCD_I2C_ADDR` in `firmware/include/.configuration.h` to `0x27` for a generic backpack. Pages rotate every 3 s (`LCD_PAGE_MS`):
+
+| Page | Line 1 | Line 2 |
+|---|---|---|
+| Environment | `T:27.5C H:62%` | light % and room status: COMFORT, HOT, COLD, HUMID, DARK, WARNING!, FIRE ALERT!, SENSOR FAULT |
+| Devices | `FAN:ON RGB:OFF` | fan power % |
+| AI | `AI:normal` | TinyML confidence % |
+| Link | `WiFi:OK Cloud:OK` | firmware version |
 
 ## Structure
 
 | Folder | Content |
 |---|---|
-| `firmware/` | ESP32-S3 firmware (PlatformIO): sensors, device control, MQTT to CoreIOT, config web page, OTA, TinyML |
+| `firmware/` | ESP32-S3 firmware (PlatformIO): sensors, device control, LCD, MQTT to CoreIOT, config web page, OTA, TinyML |
 | `coreiot/` | CoreIOT setup notes, device simulator, gateway (T08) |
 | `ml/` | Synthetic data, training and export of the TinyML anomaly detection model (runs on the board) |
 | `gateway/` | Local MQTT broker for the gateway model, gateway architecture (T08) |
-| `ai/` | AI on the gateway: event detector with a trained model (T09), LLM assistant with one free OpenRouter model (N01), HERA API (no database) |
+| `ai/` | AI on the gateway: event detector with a trained model (T09), LLM assistant with one free OpenRouter model (N01), HEAR API (no database) |
 | `webapp/` | Secondary web dashboard on the gateway: monitoring, control, event log (T10, N06) |
 | `voice/` | Voice commands (N02) |
 | `tools/latency/` | Latency measurements for the report |
@@ -24,7 +35,7 @@ The main dashboard is the one prepared on CoreIOT. The web app in `webapp/` is a
 The whole team shares one CoreIOT account, and everything is already set up on it.
 
 1. Log in to https://app.coreiot.io with the team account.
-2. Open **Dashboards** and select **IoT_Assignment_HEAR Dashboard**. It has 4 value cards, 2 charts, 4 switches (fan, relay, RGB) and an alarm table.
+2. Open **Dashboards** and select **IoT_Assignment_HEAR Dashboard**. It has 4 value cards, 2 charts, 3 switches (fan, RGB) and an alarm table.
 3. Get the board's access token: **Devices** > `IoT_Assignment_HEAR` > **Copy access token**.
 
 Details of the components and the device protocol: [coreiot/README.md](coreiot/README.md).
@@ -78,7 +89,7 @@ In this mode the board connects to a broker on the PC instead of CoreIOT, and th
 ```bash
 python gateway/broker/broker.py            # local MQTT broker :1883 (skip if Mosquitto runs)
 python coreiot/coreiot_gateway.py          # gateway <-> CoreIOT, OTA proxy :8080
-cd ai/HERA && python api_server.py         # gateway AI + LLM assistant + dashboard data, API :3002 (needs OPENROUTER_API_KEY in .env)
+cd ai/HEAR && python api_server.py         # gateway AI + LLM assistant + dashboard data, API :3002 (needs OPENROUTER_API_KEY in .env)
 cd webapp/frontend && npm install && npm run dev   # secondary web dashboard
 ```
 
@@ -99,7 +110,7 @@ cd ml && python src/generate_data.py && python src/train.py
 ## Notes
 
 - Never commit `coreiot/.env` or tokens. The board's WiFi and token are entered through the config web page, not written in code.
-- Both firmware environments build, but the firmware has not been tested on a real board yet: relay, light sensor, config page and OTA.
+- Both firmware environments build, but the firmware has not been tested on a real board yet: LCD, light sensor, config page and OTA.
 - The TinyML numbers come from synthetic data. Real data from the board is needed for the final evaluation.
 
 ## Documentation

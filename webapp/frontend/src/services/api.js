@@ -1,8 +1,8 @@
-// Everything is served by the HERA API on the gateway (no separate backend, no database).
-const HERA_API_BASE_URL = import.meta.env.VITE_HERA_API_BASE_URL || 'http://localhost:3002';
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || HERA_API_BASE_URL;
-export const ACTIVITY_LOG_UPDATED_EVENT = 'hera:activity-log-updated';
-const CHAT_SESSION_STORAGE_KEY = 'hera_chat_session';
+// Everything is served by the HEAR API on the gateway (no separate backend, no database).
+const HEAR_API_BASE_URL = import.meta.env.VITE_HEAR_API_BASE_URL || 'http://localhost:3002';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || HEAR_API_BASE_URL;
+export const ACTIVITY_LOG_UPDATED_EVENT = 'hear:activity-log-updated';
+const CHAT_SESSION_STORAGE_KEY = 'hear_chat_session';
 
 const SENSOR_ENDPOINTS = [
 	'/api/sensors/latest',
@@ -12,16 +12,15 @@ const SENSOR_ENDPOINTS = [
 ];
 
 const DEFAULT_DEVICE_ID = 'device_0001';
-const DEFAULT_CHAT_MODEL_NAME = 'H.E.R.A Assistant';
+const DEFAULT_CHAT_MODEL_NAME = 'HEAR Assistant';
 
-// Board actuators: on/off only, firmware RPC setStateFAN / setStateRELAY / setStateRGB.
+// Board actuators: on/off only, firmware RPC setStateFAN / setStateRGB.
 // main_led and ws2812 are kept only so older activity logs keep their labels.
 const DEVICE_TARGET_LABELS = {
 	main_led: 'LED living room',
 	neo_led: 'RGB light',
 	ws2812: 'LED toilet',
 	mini_fan: 'Fan living room',
-	relay: 'TV (relay)',
 	device_0001: 'Yolo Uno',
 	system: 'System',
 };
@@ -31,14 +30,12 @@ const DEVICE_TARGET_ROOMS = {
 	neo_led: 'Bedroom',
 	ws2812: 'Toilet',
 	mini_fan: 'Living Room',
-	relay: 'Living Room',
 	device_0001: 'Main Room',
 	system: 'System',
 };
 
 const RPC_METHOD_TARGETS = {
 	setStateFAN: 'mini_fan',
-	setStateRELAY: 'relay',
 	setStateRGB: 'neo_led',
 	setMainLedBrightness: 'main_led',
 	setStripBrightness: 'neo_led',
@@ -84,7 +81,6 @@ const normalizeNestedSensors = (raw = {}) => {
 	const sensors = raw.sensors ?? {};
 	const dht20 = isPlainObject(sensors.dht20) ? sensors.dht20 : {};
 	const light = isPlainObject(sensors.light) ? sensors.light : {};
-	const gas = isPlainObject(sensors.gas) ? sensors.gas : {};
 
 	return {
 		...sensors,
@@ -97,11 +93,6 @@ const normalizeNestedSensors = (raw = {}) => {
 			...light,
 			value: toNullableScalarNumber(firstPresent(light.value, sensors.light, raw.light, raw.lux)),
 		},
-		gas: {
-			...gas,
-			value: toNullableScalarNumber(firstPresent(gas.value, sensors.gas, sensors.gas_ppm, raw.gas_ppm, raw.gasPpm, raw.gas)),
-			detected: toNullableBoolean(firstPresent(gas.detected, gas.gas_detected, sensors.gas_detected, raw.gas_detected, raw.gasDetected)),
-		},
 	};
 };
 
@@ -110,7 +101,6 @@ const normalizeNestedDevices = (raw = {}) => {
 	const led = isPlainObject(devices.led) ? devices.led : {};
 	const neoLed = isPlainObject(devices.neo_led) ? devices.neo_led : {};
 	const ws2812 = isPlainObject(devices.ws2812) ? devices.ws2812 : {};
-	const relay = isPlainObject(devices.relay) ? devices.relay : {};
 	const miniFan = isPlainObject(devices.mini_fan) ? devices.mini_fan : {};
 
 	return {
@@ -129,10 +119,6 @@ const normalizeNestedDevices = (raw = {}) => {
 			status: toNullableBoolean(firstPresent(ws2812.status, devices.ws2812_status)),
 			brightness: toNullableScalarNumber(firstPresent(ws2812.brightness, devices.ws2812_brightness)),
 		},
-		relay: {
-			...relay,
-			status: toNullableBoolean(firstPresent(relay.status, devices.relay_status)),
-		},
 		mini_fan: {
 			...miniFan,
 			status: toNullableBoolean(firstPresent(miniFan.status, devices.mini_fan_status)),
@@ -146,8 +132,6 @@ export const getSensorValue = (telemetry, sensor) => {
 	if (sensor === 'temperature') return sensors.dht20?.temperature ?? sensors.temperature ?? null;
 	if (sensor === 'humidity') return sensors.dht20?.humidity ?? sensors.humidity ?? null;
 	if (sensor === 'light') return scalarValue(sensors.light) ?? null;
-	if (sensor === 'gas' || sensor === 'gas_ppm') return scalarValue(sensors.gas ?? sensors.gas_ppm) ?? null;
-	if (sensor === 'gas_detected') return sensors.gas?.detected ?? sensors.gas_detected ?? null;
 	if (sensor === 'anomaly') return sensors.anomaly ?? sensors.anomaly_score ?? null;
 	return scalarValue(sensors[sensor]) ?? null;
 };
@@ -158,7 +142,6 @@ export const getDeviceStatus = (telemetry, target) => {
 		main_led: 'led',
 		neo_led: 'neo_led',
 		ws2812: 'ws2812',
-		relay: 'relay',
 		mini_fan: 'mini_fan',
 	}[target] || target;
 	const nested = devices[deviceKey];
@@ -395,14 +378,14 @@ const tryRecordActivityLog = async (entry) => {
 };
 
 const triggerActorName = (triggerSource, user) => {
-	if (triggerSource === 'hera_assistant') return 'H.E.R.A Assistant';
-	if (triggerSource === 'automation') return 'H.E.R.A Auto';
+	if (triggerSource === 'hear_assistant') return 'HEAR Assistant';
+	if (triggerSource === 'automation') return 'HEAR Auto';
 	if (triggerSource === 'schedule') return 'Daily Schedule';
 	return user?.full_name || 'Dashboard';
 };
 
 const triggerActorType = (triggerSource, user) => {
-	if (triggerSource === 'hera_assistant') return 'assistant';
+	if (triggerSource === 'hear_assistant') return 'assistant';
 	if (triggerSource === 'automation' || triggerSource === 'schedule') return 'automation';
 	return user ? 'user' : 'system';
 };
@@ -518,14 +501,14 @@ const recordAssistantActivityLogs = async (response, userText) => {
 			device_name: label,
 			room: DEVICE_TARGET_ROOMS[target] || 'Main Room',
 			event_type: isValueChange && capability === 'set_sensor_value' ? 'system' : 'control',
-			trigger_source: 'hera_assistant',
+			trigger_source: 'hear_assistant',
 			severity,
 			action,
 			message: ok
-				? `H.E.R.A Assistant ${action.toLowerCase()} ${label}.`
-				: `H.E.R.A Assistant could not control ${label}.`,
+				? `HEAR Assistant ${action.toLowerCase()} ${label}.`
+				: `HEAR Assistant could not control ${label}.`,
 			actor_type: 'assistant',
-			actor_name: 'H.E.R.A Assistant',
+			actor_name: 'HEAR Assistant',
 			old_value: result.before_state?.[target] ?? null,
 			new_value: result.after_state?.[target] ?? null,
 			details: {
@@ -685,6 +668,11 @@ export const fetchLatestSensorData = async () => {
 	for (const endpoint of SENSOR_ENDPOINTS) {
 		try {
 			const response = await fetch(`${API_BASE_URL}${endpoint}${queryParams}`);
+			if (response.status === 404 && endpoint === SENSOR_ENDPOINTS[0]) {
+				// HEAR is up but has not received any telemetry yet: the other paths do not exist
+				lastError = new Error('No sensor data yet. Start the replay (ai/ml/replay_telemetry.py) or point the board to this PC.');
+				break;
+			}
 			if (!response.ok) {
 				lastError = new Error(`Request failed: ${response.status}`);
 				continue;
@@ -779,7 +767,7 @@ export const toggleNeoLight = async (enabled) => {
 
 export const controlDeviceState = async (deviceTarget, enabled, options = {}) => {
 	const user = getStoredUser();
-	const response = await fetchJson(`${HERA_API_BASE_URL}/api/devices/${deviceTarget}/state`, {
+	const response = await fetchJson(`${HEAR_API_BASE_URL}/api/devices/${deviceTarget}/state`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
@@ -789,7 +777,7 @@ export const controlDeviceState = async (deviceTarget, enabled, options = {}) =>
 			user_id: user?.user_id || 'dashboard',
 			session_id: user?.user_id || 'dashboard',
 		}),
-	}, 'HERA dashboard API');
+	}, 'HEAR dashboard API');
 	if (!options.skipActivityLog) {
 		await recordDeviceControlActivity(deviceTarget, enabled, {
 			...options,
@@ -800,13 +788,13 @@ export const controlDeviceState = async (deviceTarget, enabled, options = {}) =>
 };
 
 export const writeSensorValue = async (sensor, value, options = {}) => {
-	const response = await fetchJson(`${HERA_API_BASE_URL}/api/sensors/${sensor}/value`, {
+	const response = await fetchJson(`${HEAR_API_BASE_URL}/api/sensors/${sensor}/value`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
 		},
 		body: JSON.stringify({ value }),
-	}, 'HERA dashboard API');
+	}, 'HEAR dashboard API');
 	if (!options.skipActivityLog) {
 		await tryRecordActivityLog({
 			target_id: sensor,
@@ -831,7 +819,7 @@ export const sendAssistantMessage = async (text, options = {}) => {
 	const user = getStoredUser();
 	const chatId = getCurrentChatSessionId();
 	const source = options.source === 'voice' ? 'voice' : 'rest';
-	const response = await fetchJson(`${HERA_API_BASE_URL}/api/assistant/message`, {
+	const response = await fetchJson(`${HEAR_API_BASE_URL}/api/assistant/message`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
@@ -842,13 +830,13 @@ export const sendAssistantMessage = async (text, options = {}) => {
 			session_id: chatId || user?.user_id || 'dashboard',
 			source,
 		}),
-	}, 'HERA dashboard API');
+	}, 'HEAR dashboard API');
 	await recordAssistantActivityLogs(response, text);
 	return response;
 };
 
 export const synthesizeAssistantSpeech = async (text, { lang = 'vi' } = {}) => {
-	const response = await fetch(`${HERA_API_BASE_URL}/api/assistant/tts`, {
+	const response = await fetch(`${HEAR_API_BASE_URL}/api/assistant/tts`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
@@ -864,16 +852,16 @@ export const synthesizeAssistantSpeech = async (text, { lang = 'vi' } = {}) => {
 
 // Latest gateway AI result (T09): status, score, event, message
 export const fetchAiLatest = async () => {
-	return fetchJson(`${HERA_API_BASE_URL}/api/ai/latest`, {}, 'HERA dashboard API');
+	return fetchJson(`${HEAR_API_BASE_URL}/api/ai/latest`, {}, 'HEAR dashboard API');
 };
 
 export const fetchRuntimeStatus = async () => {
-	return fetchJson(`${HERA_API_BASE_URL}/api/runtime/status`, {}, 'HERA dashboard API');
+	return fetchJson(`${HEAR_API_BASE_URL}/api/runtime/status`, {}, 'HEAR dashboard API');
 };
 
 export const sendRpcCommand = async (method, params, options = {}) => {
 	const user = getStoredUser();
-	const response = await fetchJson(`${HERA_API_BASE_URL}/api/rpc`, {
+	const response = await fetchJson(`${HEAR_API_BASE_URL}/api/rpc`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
@@ -884,7 +872,7 @@ export const sendRpcCommand = async (method, params, options = {}) => {
 			user_id: user?.user_id || 'dashboard',
 			session_id: user?.user_id || 'dashboard',
 		}),
-	}, 'HERA dashboard API');
+	}, 'HEAR dashboard API');
 	await recordRpcActivity(method, params, {
 		...options,
 		user,

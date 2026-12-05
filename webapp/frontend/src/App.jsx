@@ -12,7 +12,7 @@ const Devices = () => (
   </div>
 );
 
-const DASHBOARD_PAGE_KEY = 'hera_active_page';
+const DASHBOARD_PAGE_KEY = 'hear_active_page';
 const VALID_PAGES = new Set(['home', 'analytics', 'floorplan', 'devices']);
 
 const getSavedDashboardPage = () => {

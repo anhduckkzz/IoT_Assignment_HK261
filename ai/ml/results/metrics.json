@@ -24,7 +24,7 @@
   "data": "mock_telemetry.csv",
   "train_samples": 51828,
   "train_seconds": 1.44,
-  "model_file": "ai/HERA/models/anomaly_iforest.joblib",
+  "model_file": "ai/HEAR/models/anomaly_iforest.joblib",
   "model_size_kb": 705.9,
   "sklearn_version": "1.9.1",
   "test_samples": 34548,

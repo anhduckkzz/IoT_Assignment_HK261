@@ -78,7 +78,7 @@ const AUDIT_TYPE_OPTIONS = [
 const AUDIT_TRIGGER_OPTIONS = [
 	{ value: "all", label: "All triggers" },
 	{ value: "web_dashboard", label: "Web" },
-	{ value: "hera_assistant", label: "H.E.R.A" },
+	{ value: "hear_assistant", label: "HEAR" },
 	{ value: "automation", label: "Automation" },
 	{ value: "scene", label: "Scene" },
 	{ value: "auth", label: "Security" },

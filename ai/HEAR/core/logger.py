@@ -1,5 +1,5 @@
 """
-HERA Structured Logger
+HEAR Structured Logger
 ======================
 Thread-safe, per-request structured logging with colored output.
 Each request gets a short trace ID so you can grep/follow one
@@ -46,7 +46,7 @@ LAYER_COLORS: dict[str, str] = {
 	"TELEMETRY": "dim",
 	"ALERT": "red",
 	"ERROR": "red",
-	"HERA": "bold",
+	"HEAR": "bold",
 }
 
 
@@ -103,7 +103,7 @@ def trace_scope(**extras):
 # ── Core log function ─────────────────────────────────────────
 
 
-def hera_log(
+def hear_log(
 	layer: str,
 	message: str,
 	*,
@@ -148,64 +148,64 @@ def hera_log(
 
 
 def log_graph(msg: str, **kw):
-	hera_log("GRAPH", msg, **kw)
+	hear_log("GRAPH", msg, **kw)
 
 
 def log_orch(msg: str, **kw):
-	hera_log("ORCH", msg, **kw)
+	hear_log("ORCH", msg, **kw)
 
 
 def log_route(msg: str, **kw):
-	hera_log("ROUTE", msg, **kw)
+	hear_log("ROUTE", msg, **kw)
 
 
 def log_memory(msg: str, **kw):
-	hera_log("MEMORY", msg, **kw)
+	hear_log("MEMORY", msg, **kw)
 
 
 def log_agent(msg: str, **kw):
-	hera_log("AGENT", msg, **kw)
+	hear_log("AGENT", msg, **kw)
 
 
 def log_llm(msg: str, **kw):
-	hera_log("LLM", msg, **kw)
+	hear_log("LLM", msg, **kw)
 
 
 def log_runtime(msg: str, **kw):
-	hera_log("RUNTIME", msg, **kw)
+	hear_log("RUNTIME", msg, **kw)
 
 
 def log_policy(msg: str, **kw):
-	hera_log("POLICY", msg, **kw)
+	hear_log("POLICY", msg, **kw)
 
 
 def log_exec(msg: str, **kw):
-	hera_log("EXEC", msg, **kw)
+	hear_log("EXEC", msg, **kw)
 
 
 def log_verify(msg: str, **kw):
-	hera_log("VERIFY", msg, **kw)
+	hear_log("VERIFY", msg, **kw)
 
 
 def log_compose(msg: str, **kw):
-	hera_log("COMPOSE", msg, **kw)
+	hear_log("COMPOSE", msg, **kw)
 
 
 def log_mqtt(msg: str, **kw):
-	hera_log("MQTT", msg, **kw)
+	hear_log("MQTT", msg, **kw)
 
 
 def log_telemetry(msg: str, **kw):
-	hera_log("TELEMETRY", msg, **kw)
+	hear_log("TELEMETRY", msg, **kw)
 
 
 def log_alert(msg: str, **kw):
-	hera_log("ALERT", msg, **kw)
+	hear_log("ALERT", msg, **kw)
 
 
 def log_error(msg: str, **kw):
-	hera_log("ERROR", msg, **kw)
+	hear_log("ERROR", msg, **kw)
 
 
-def log_hera(msg: str, **kw):
-	hera_log("HERA", msg, **kw)
+def log_hear(msg: str, **kw):
+	hear_log("HEAR", msg, **kw)

@@ -3,7 +3,7 @@
 Runs next to the local MQTT broker. No database: all state is kept in RAM.
 
   GET  /api/runtime/status, /api/devices/status   live sensors, devices, AI result
-  POST /api/devices/{target}/state  {"state": bool}   setStateFAN / RELAY / RGB
+  POST /api/devices/{target}/state  {"state": bool}   setStateFAN / RGB
   POST /api/rpc  {"method", "params"}               raw RPC to the board
   POST /api/sensors/{sensor}/value  {"value"}       simulator override (MODE=sim)
   POST /api/assistant/message  {"text", "session_id"}   LLM assistant (N01)
@@ -11,7 +11,7 @@ Runs next to the local MQTT broker. No database: all state is kept in RAM.
   GET  /api/ai/latest                               gateway AI result (T09)
   + dashboard data routes (dashboard_api.py): telemetry, stream, event log, chat history
 
-Run:  cd ai/HERA && python api_server.py
+Run:  cd ai/HEAR && python api_server.py
 """
 
 from __future__ import annotations
@@ -19,13 +19,16 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from typing import Any
 
 from aiohttp import web
 
-from config import MODE, MQTT_BROKER, MQTT_PORT  # loads .env first
+from config import MQTT_BROKER, MQTT_PORT  # loads .env first
+from core.data_source import DataSource
+from core.network_hint import NetworkHint
 from assistant import Assistant, AssistantError
-from core.logger import log_hera, log_mqtt
+from core.logger import log_hear, log_mqtt
 from core.mqtt_service import MQTTService
 from dashboard_api import ActivityLogStore, setup_dashboard_routes
 from domain.devices import DEVICE_TARGETS, normalize_device_target
@@ -53,9 +56,24 @@ async def cors_middleware(request: web.Request, handler):
 	response = web.Response(status=204) if request.method == "OPTIONS" else await handler(request)
 	if response.prepared:  # streaming responses (SSE) set their own headers
 		return response
-	response.headers["Access-Control-Allow-Origin"] = "*"
+	response.headers.setdefault("Access-Control-Allow-Origin", "*")
 	response.headers["Access-Control-Allow-Methods"] = "GET,POST,PUT,OPTIONS"
 	response.headers["Access-Control-Allow-Headers"] = "Content-Type,Cache-Control,Pragma"
+	# Chrome asks this before a page on the board's network (192.168.4.1) may call localhost
+	response.headers["Access-Control-Allow-Private-Network"] = "true"
+	return response
+
+
+PORTAL_ORIGIN = "http://192.168.4.1"
+
+
+async def handle_network_hint(request: web.Request) -> web.Response:
+	"""Pre-fill for the board config portal. Carries the device token, so only the portal may read it."""
+	if request.headers.get("Origin") != PORTAL_ORIGIN:
+		return web.json_response({"ok": False, "error": "portal_only"}, status=403)
+	response = web.json_response(request.app["network_hint"].hint(MQTT_PORT))
+	response.headers["Access-Control-Allow-Origin"] = PORTAL_ORIGIN
+	response.headers["Vary"] = "Origin"
 	return response
 
 
@@ -64,7 +82,8 @@ def runtime_state(app: web.Application) -> dict[str, Any]:
 	snapshot = mqtt.get_sensor_snapshot()
 	return {
 		"ok": True,
-		"mode": MODE,
+		"mode": mqtt.mode,
+		"data_source": app["data_source"].status(),
 		"mqtt": {
 			"broker": MQTT_BROKER,
 			"port": MQTT_PORT,
@@ -113,13 +132,14 @@ async def handle_sensor_write(request: web.Request) -> web.Response:
 	sensor = str(request.match_info.get("sensor") or "").lower()
 	if sensor not in SENSOR_WRITES:
 		return web.json_response({"ok": False, "error": "invalid_sensor", "valid_sensors": sorted(SENSOR_WRITES)}, status=400)
-	if MODE != "sim":
+	if request.app["mqtt"].mode != "sim":
 		return web.json_response({"ok": False, "error": "sensor_write_simulator_only"}, status=409)
 	body = await read_json(request)
 	value = (body or {}).get("value")
 	if isinstance(value, bool) or not isinstance(value, int | float):
 		return web.json_response({"ok": False, "error": "value must be numeric"}, status=400)
 	request.app["mqtt"].publish_rpc("setSensorValue", {"sensor": sensor, "value": value})
+	request.app["data_source"].set_override(sensor, float(value))
 	return web.json_response({"ok": True, "sensor": sensor, "value": value})
 
 
@@ -185,28 +205,43 @@ async def cleanup(app: web.Application) -> None:
 	task = app.get("ai_publisher_task")
 	if task is not None:
 		task.cancel()
+	app["data_source"].stop()
+	app["network_hint"].stop()
 	app["mqtt"].disconnect()
 
 
 def create_app() -> web.Application:
 	logging.basicConfig(level=logging.INFO, format="%(message)s")
 	mqtt = MQTTService(broker_address=MQTT_BROKER, port=MQTT_PORT)
-	try:
-		mqtt.connect_client_only()
-	except (ConnectionRefusedError, OSError) as exc:
-		raise RuntimeError(f"Cannot connect to the MQTT broker {MQTT_BROKER}:{MQTT_PORT} ({exc})") from exc
+	# The broker may still be starting (e.g. all terminals launched together): retry for 30 s
+	deadline = time.monotonic() + 30
+	while True:
+		try:
+			mqtt.connect_client_only()
+			break
+		except (ConnectionRefusedError, OSError) as exc:
+			if time.monotonic() >= deadline:
+				raise RuntimeError(f"Cannot connect to the MQTT broker {MQTT_BROKER}:{MQTT_PORT} ({exc})") from exc
+			log_mqtt(f"Waiting for the MQTT broker {MQTT_BROKER}:{MQTT_PORT} ...")
+			time.sleep(2)
 	log_mqtt(f"Connected {MQTT_BROKER}:{MQTT_PORT}")
 
 	app = web.Application(middlewares=[cors_middleware])
 	app["mqtt"] = mqtt
+	app["data_source"] = mqtt.data_source = DataSource(mqtt)
+	app["data_source"].start()
+	app["network_hint"] = NetworkHint()
+	app["network_hint"].start()
+	log_hear(f"Data source: MODE={app['data_source'].setting}")
 	app["devices"] = DeviceExecutor(mqtt)
 	app["activity_logs"] = ActivityLogStore()
 	app["ai_publisher"] = AiResultPublisher(mqtt, activity_logs=app["activity_logs"])
 	app["assistant"] = Assistant(mqtt, app["devices"], ai_latest=app["ai_publisher"].detector.latest)
-	log_hera(f"Assistant model: {app['assistant'].model} (fallback {app['assistant'].fallback_model})")
+	log_hear(f"Assistant model: {app['assistant'].model} (fallback {app['assistant'].fallback_model})")
 
 	app.router.add_get("/api/runtime/status", handle_runtime_status)
 	app.router.add_get("/api/devices/status", handle_runtime_status)
+	app.router.add_get("/api/network/hint", handle_network_hint)
 	app.router.add_get("/api/ai/latest", handle_ai_latest)
 	app.router.add_post("/api/devices/{target}/state", handle_set_device_state)
 	app.router.add_post("/api/rpc", handle_rpc)

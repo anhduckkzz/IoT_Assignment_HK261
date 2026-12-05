@@ -9,15 +9,12 @@ from typing import Any
 FAN_PWM_MAX = 1023
 FAN_START_SPEED = FAN_PWM_MAX
 
-# IoT_Assignment_HK261 board (Yolo UNO): three on/off actuators driven by the
+# IoT_Assignment_HK261 board (Yolo UNO): two on/off actuators driven by the
 # firmware RPC convention setStateXXX / getStateXXX with boolean params
 # (same as the CoreIOT dashboard switches and RuleChain).
 DEVICE_TARGETS = {
 	"neo_led": [
 		("setStateRGB", "neo_led", "RGB LED"),
-	],
-	"relay": [
-		("setStateRELAY", "relay", "Relay"),
 	],
 	"mini_fan": [
 		("setStateFAN", "mini_fan", "Mini fan"),
@@ -27,7 +24,6 @@ DEVICE_TARGETS = {
 	],
 	"all_devices": [
 		("setStateRGB", "neo_led", "RGB LED"),
-		("setStateRELAY", "relay", "Relay"),
 		("setStateFAN", "mini_fan", "Mini fan"),
 	],
 }
@@ -35,18 +31,15 @@ DEVICE_TARGETS = {
 # Firmware RPC name (setState<NAME>) and client attribute for each device.
 DEVICE_RPC_NAMES = {
 	"neo_led": "RGB",
-	"relay": "RELAY",
 	"mini_fan": "FAN",
 }
 DEVICE_STATE_ATTRIBUTES = {
 	"fan_state": "mini_fan",
-	"relay_state": "relay",
 	"rgb_state": "neo_led",
 }
 
 DEVICE_STATUS_KEYS = {
 	"neo_led": "neo_led",
-	"relay": "relay",
 	"mini_fan": "mini_fan",
 }
 
@@ -81,21 +74,6 @@ DEVICE_PLACEMENTS: dict[str, dict[str, Any]] = {
 			"quạt phòng khách",
 		),
 	},
-	"relay": {
-		"label": "Living room TV",
-		"type": "relay",
-		"room": "Living Room",
-		"aliases": (
-			"living room tv",
-			"tv living room",
-			"tivi phong khach",
-			"tv phòng khách",
-			"ti vi phòng khách",
-			"relay",
-			"ro le",
-			"rơ le",
-		),
-	},
 }
 
 LIGHT_PLACEMENTS = {
@@ -112,7 +90,6 @@ SCENE_CATALOG: dict[str, list[dict]] = {
 	"movie": [
 		{"type": "state", "target": "neo_led",   "state": False},
 		{"type": "state", "target": "mini_fan",  "state": True},
-		{"type": "state", "target": "relay",     "state": True},
 	],
 	"sleep": [
 		{"type": "state", "target": "neo_led",   "state": False},
@@ -120,7 +97,6 @@ SCENE_CATALOG: dict[str, list[dict]] = {
 	"away": [
 		{"type": "state", "target": "neo_led",   "state": False},
 		{"type": "state", "target": "mini_fan",  "state": False},
-		{"type": "state", "target": "relay",     "state": False},
 	],
 }
 
@@ -130,7 +106,7 @@ SCENE_LABELS: dict[str, str] = {
 	"away":  "Away Mode",
 }
 
-# The board firmware only exposes on/off (setStateFAN/RELAY/RGB), so there is
+# The board firmware only exposes on/off (setStateFAN/RGB), so there is
 # no adjustable value (brightness, speed, color) to set. The set_device_value
 # capability is not registered while this is empty.
 DEVICE_VALUE_SPECS: dict[str, dict[str, dict]] = {}
@@ -169,13 +145,12 @@ DEVICE_TOOL_PARAMS = {
 			"type": "string",
 			"enum": [
 				"neo_led",
-				"relay",
 				"mini_fan",
 				"all_lights",
 				"all_devices",
 			],
 			"description": (
-				"Which device to control: neo_led (RGB LED), relay, mini_fan, "
+				"Which device to control: neo_led (RGB LED), mini_fan, "
 				"all_lights, or all_devices."
 			),
 		},

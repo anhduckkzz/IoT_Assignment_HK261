@@ -21,7 +21,7 @@ Trên máy có sẵn MongoDB với 51.484 điểm telemetry từ repo cũ `hera-
 
 ## Mô hình
 
-Code chung cho lúc train và lúc chạy nằm ở `ai/HERA/services/ml_features.py` và `ai/HERA/services/ml_model.py`.
+Code chung cho lúc train và lúc chạy nằm ở `ai/HEAR/services/ml_features.py` và `ai/HEAR/services/ml_model.py`.
 
 - **14 đặc trưng mỗi mẫu:**
   - giá trị của 3 cảm biến;
@@ -34,7 +34,7 @@ Code chung cho lúc train và lúc chạy nằm ở `ai/HERA/services/ml_feature
   - **Robust z-score** (median/MAD học từ dữ liệu): bắt giá trị nằm ngoài dải đã thấy, ví dụ độ lệch chuẩn bằng 0 khi cảm biến treo. Isolation Forest không xếp hạng được giá trị vượt ngoài dải train, nên cần phần này bù vào.
 - **Hiệu chỉnh điểm:** mỗi phần quy về thang 0..1. Điểm 0,5 ứng với phân vị 99,9 của dữ liệu bình thường (ngưỡng quyết định). Điểm cuối cùng là max của hai phần.
 - **Giảm báo nhầm:** chỉ báo khi có 2 mẫu liên tiếp vượt ngưỡng.
-- **Kích thước và tốc độ:** file `ai/HERA/models/anomaly_iforest.joblib` nặng khoảng 706 KB. Chấm một mẫu mất khoảng 18 ms, trong khi firmware gửi 5 s một mẫu.
+- **Kích thước và tốc độ:** file `ai/HEAR/models/anomaly_iforest.joblib` nặng khoảng 706 KB. Chấm một mẫu mất khoảng 18 ms, trong khi firmware gửi 5 s một mẫu.
 
 ## Kết quả trên tập test (`results/metrics.json`)
 
@@ -69,10 +69,10 @@ python ai\ml\export_coreiot_telemetry.py --hours 24
 python ai\ml\train_anomaly_model.py --data ai\ml\data\coreiot_telemetry.csv
 ```
 
-Demo không cần board: phát lại dữ liệu test vào broker local, HERA sẽ phát hiện các đoạn bất thường và hiển thị trên dashboard web và CoreIOT.
+Demo không cần board: phát lại dữ liệu test vào broker local, HEAR sẽ phát hiện các đoạn bất thường và hiển thị trên dashboard web và CoreIOT.
 
 ```powershell
 python ai\ml\replay_telemetry.py --anomaly sensor_stuck --lead-min 3 --speed 2
 ```
 
-Đã thử trên máy: HERA bắt được "cảm biến độ ẩm có thể bị treo" (điểm 1,00), sự kiện hiện trên dashboard web, và nút bật quạt trên web điều khiển được thiết bị phát lại.
+Đã thử trên máy: HEAR bắt được "cảm biến độ ẩm có thể bị treo" (điểm 1,00), sự kiện hiện trên dashboard web, và nút bật quạt trên web điều khiển được thiết bị phát lại.

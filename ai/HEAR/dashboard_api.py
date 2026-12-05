@@ -1,4 +1,4 @@
-"""Dashboard data API served by the HERA API (T10, N06), without a database.
+"""Dashboard data API served by the HEAR API (T10, N06), without a database.
 
 The web dashboard is a read-mostly companion to the CoreIOT dashboard: it shows
 live data, charts, AI results and an event log. Everything lives in RAM and is
@@ -223,7 +223,7 @@ class ChatHistoryStore:
 				{
 					"chat_id": chat_id,
 					"user_id": payload.get("user_id") or "dashboard",
-					"model_name": payload.get("model_name") or "H.E.R.A Assistant",
+					"model_name": payload.get("model_name") or "HEAR Assistant",
 					"created_at": _iso(now),
 					"messages": deque(maxlen=MAX_CHAT_MESSAGES),
 				},
