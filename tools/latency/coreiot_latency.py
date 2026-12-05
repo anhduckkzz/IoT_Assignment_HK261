@@ -2,10 +2,10 @@
 
 Two metrics, each repeated --count times:
 
-1. uplink  (device -> CoreIOT dashboard): publish telemetry {"latency_probe": n}
+1. uplink  (device -> CoreIOT REST ingestion): publish telemetry {"latency_probe": n}
    with the device access token over MQTT, then poll the CoreIOT REST API until
-   the value is stored. Measures what the dashboard can show.
-2. downlink (dashboard button -> device): call the same REST endpoint the
+   the value is stored. This does not measure rendered dashboard latency.
+2. downlink (CoreIOT REST RPC -> device firmware ACK): call the same REST endpoint the
    dashboard switch uses, POST /api/plugins/rpc/twoway/{deviceId}
    {"method": "setStateRGB", "params": true}; the call returns when the device
    (board directly, or board behind coreiot_gateway.py) has answered.
@@ -30,6 +30,9 @@ import json
 import os
 import statistics
 import time
+import uuid
+import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
@@ -104,7 +107,7 @@ class CoreIot:
 
 def measure_uplink(api: CoreIot, device_id: str, host: str, token: str, count: int,
 				   poll_s: float, timeout_s: float) -> list[dict]:
-	client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"latency-probe-{int(time.time())}")
+	client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"latency-probe-{uuid.uuid4().hex}")
 	client.username_pw_set(token)
 	client.connect(host, 1883, keepalive=30)
 	client.loop_start()
@@ -137,12 +140,18 @@ def measure_downlink(api: CoreIot, device_id: str, method: str, count: int, time
 		t0 = time.perf_counter()
 		r = api.rpc_twoway(device_id, method, params, timeout_ms)
 		latency = (time.perf_counter() - t0) * 1000
-		ok = r.status_code == 200
+		try:
+			actual = r.json()
+		except ValueError:
+			actual = None
+		ok = r.status_code == 200 and type(actual) is bool and actual is params
 		rows.append({
 			"metric": f"downlink {method}",
 			"trial": i + 1,
 			"latency_ms": round(latency, 1) if ok else None,
-			"response": r.text[:60],
+			"response": json.dumps(actual),
+			"expected": params,
+			"ok": ok,
 		})
 		print("downlink", i + 1, rows[-1]["latency_ms"], r.status_code)
 		time.sleep(1.0)
@@ -165,6 +174,8 @@ def main() -> int:
 	user, password = os.getenv("COREIOT_USERNAME"), os.getenv("COREIOT_PASSWORD")
 	if not user or not password:
 		raise SystemExit("Set COREIOT_USERNAME and COREIOT_PASSWORD (environment or coreiot/.env)")
+	if os.getenv("HEAR_CLOUD_WRITE_AUTHORIZED") != "yes":
+		raise SystemExit("Require explicit device/scope authorization via HEAR_CLOUD_WRITE_AUTHORIZED=yes")
 	api = CoreIot(host, user, password)
 	device_id = api.device_id(os.getenv("COREIOT_DEVICE_NAME", "IoT_Assignment_HEAR"))
 
@@ -177,19 +188,19 @@ def main() -> int:
 	if not a.skip_downlink:
 		rows += measure_downlink(api, device_id, a.method, a.count, a.timeout_ms)
 
-	out = Path(a.out_dir)
-	out.mkdir(parents=True, exist_ok=True)
+	out = Path(a.out_dir) / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12])
+	out.mkdir(parents=True, exist_ok=False)
 	with (out / "coreiot_latency.csv").open("w", newline="", encoding="utf-8") as fh:
-		writer = csv.DictWriter(fh, fieldnames=["metric", "trial", "latency_ms", "response"])
+		writer = csv.DictWriter(fh, fieldnames=["metric", "trial", "latency_ms", "response", "expected", "ok"])
 		writer.writeheader()
 		writer.writerows(rows)
-	summary = {}
+	summary = {"_provenance": {"timestamp_utc": datetime.now(timezone.utc).isoformat(), "source_commit": subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip(), "metric_scope": "REST ingestion / server RPC RTT; not UI or physical actuation"}}
 	for metric in sorted({r["metric"] for r in rows}):
 		values = [r["latency_ms"] for r in rows if r["metric"] == metric and r["latency_ms"] is not None]
 		summary[metric] = {**summarize(values), "failed": sum(1 for r in rows if r["metric"] == metric) - len(values)}
 	(out / "coreiot_latency_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 	print(json.dumps(summary, indent=2))
-	return 0
+	return 0 if rows and all(r["latency_ms"] is not None for r in rows) else 1
 
 
 if __name__ == "__main__":
