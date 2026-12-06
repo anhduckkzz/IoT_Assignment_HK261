@@ -37,10 +37,6 @@ void sendLocalStatus(AsyncWebSocketClient *client) {
 		doc["fan"] = is_mini_fan_on;
 		xSemaphoreGive(xFanStateSemaphore);
 	}
-	if (xSemaphoreTake(xRelayStateSemaphore, pdMS_TO_TICKS(10)) == pdTRUE) {
-		doc["relay"] = is_relay_on;
-		xSemaphoreGive(xRelayStateSemaphore);
-	}
 	if (xSemaphoreTake(xWS2812StateSemaphore, pdMS_TO_TICKS(10)) == pdTRUE) {
 		doc["rgb"] = is_ws2812_on;
 		xSemaphoreGive(xWS2812StateSemaphore);
@@ -53,7 +49,7 @@ void sendLocalStatus(AsyncWebSocketClient *client) {
 void applyLocalControl(JsonVariantConst root, AsyncWebSocketClient *client) {
 	const String target = root["target"].as<String>();
 	SemaphoreHandle_t mutex = target == "fan" ? xFanStateSemaphore :
-		target == "relay" ? xRelayStateSemaphore : target == "rgb" ? xWS2812StateSemaphore : nullptr;
+		target == "rgb" ? xWS2812StateSemaphore : nullptr;
 	JsonDocument reply;
 	reply["type"] = "control_ack";
 	reply["request_id"] = root["request_id"];
@@ -66,7 +62,6 @@ void applyLocalControl(JsonVariantConst root, AsyncWebSocketClient *client) {
 	} else {
 		const bool state = root["state"].as<bool>();
 		if (target == "fan") { is_mini_fan_on = state; fan_speed = state ? FAN_PWM_MAX : 0; }
-		else if (target == "relay") { is_relay_on = state; }
 		else { is_ws2812_on = state; }
 		xSemaphoreGive(mutex);
 		reply["ok"] = true;

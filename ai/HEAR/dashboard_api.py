@@ -273,6 +273,9 @@ def current_point_payload(mqtt, point):
 	payload = point_to_payload(point)
 	snapshot = mqtt.get_sensor_snapshot()
 	payload["freshness"] = snapshot["freshness"]
+	fw_version = (getattr(mqtt, "latest_metadata", {}) or {}).get("values", {}).get("current_fw_version")
+	if fw_version:
+		payload["metadata"]["fw_version"] = fw_version
 	if not snapshot["freshness"]["data_fresh"]:
 		payload["historical"] = {key: payload.get(key) for key in ("sensors", "devices", "network", "ai")}
 		for key in ("sensors", "devices", "network"):

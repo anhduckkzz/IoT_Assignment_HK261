@@ -7,9 +7,10 @@ CoreIOT configuration for the project. The whole team shares one account on app.
 | Device | `IoT_Assignment_HEAR` | Main device (Yolo UNO ESP32-S3) |
 | Device profile | `IoT_Assignment_Profile` | 2 alarm rules (T13), uses the rule chain below |
 | Rule chain | `IoT_Assignment_RuleChain` | Stores data; when temperature exceeds `temp_threshold` it sends the RPC `setStateFAN` true (T12), and false again 2 C below the threshold (hysteresis) |
+| Rule chain | `HEAR Auto Light` | When `light` is below 10 % and the RGB LED is off, it sends the RPC `setStateRGB` true. Active only if `auto_light` is true (file `HEAR_auto_light_rule_chain.json`) |
 | Dashboard | `IoT_Assignment_HEAR Dashboard` | 4 value cards, 2 charts, 4 switches, alarm table (T11) |
 
-Device shared attributes: `temp_threshold` (35), `auto_mode` (true), `telemetry_interval_ms` (5000), `rgb_color` (#FFFFFF).
+Device shared attributes: `temp_threshold` (35), `auto_mode` (true, enables the fan rule), `auto_light` (true, enables the light rule), `telemetry_interval_ms` (5000), `rgb_color` (#FFFFFF).
 
 Alarms: High temperature (Major, from `temp_threshold`), Low humidity (Warning, below 30 %).
 
@@ -63,3 +64,13 @@ python coreiot/coreiot_gateway.py --local-host 127.0.0.1 --local-port 1883
 # Try the gateway without a board: replay mock data (with labelled anomalies) to the local broker
 python ai/ml/replay_telemetry.py
 ```
+
+## Import dashboard and auto-light rule chain
+
+Files in this folder, import them on a new CoreIOT account (see section 4 of the [root README](../README.md); replace the `deviceId` in the dashboard JSON with your device id first):
+
+- `IoT_Assignment_HEAR_dashboard.json`: Dashboards > Add dashboard > Import dashboard.
+- `HEAR_auto_light_rule_chain.json`: Rule chains > Add rule chain > Import. Then in Root Rule Chain add a `rule chain` node pointing to `HEAR Auto Light` and connect `Message Type Switch` to it with the `Post telemetry` relation.
+  When `light` is below 10 (same as `LIGHT_MIN_PERCENT`) and `rgb_state` is not true, it sends RPC `setStateRGB` = true to the board. Change `THRESHOLD` in the filter node to adjust.
+
+Also create the shared attribute `auto_light` = true on the device, otherwise the rule chain never fires. The dashboard switch "Auto light" writes this attribute.

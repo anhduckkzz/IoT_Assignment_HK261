@@ -70,7 +70,6 @@ const AUDIT_TYPE_OPTIONS = [
 	{ value: "all", label: "All types" },
 	{ value: "control", label: "Control" },
 	{ value: "threshold", label: "Threshold" },
-	{ value: "scene", label: "Scene" },
 	{ value: "security", label: "Security" },
 	{ value: "system", label: "System" },
 ];
@@ -80,7 +79,6 @@ const AUDIT_TRIGGER_OPTIONS = [
 	{ value: "web_dashboard", label: "Web" },
 	{ value: "hear_assistant", label: "HEAR" },
 	{ value: "automation", label: "Automation" },
-	{ value: "scene", label: "Scene" },
 	{ value: "auth", label: "Security" },
 	{ value: "simulator", label: "Simulator" },
 ];
@@ -840,7 +838,7 @@ const Analytics = () => {
 					</h2>
 					<p className="text-textMuted mt-1">
 						{isAuditVisible
-							? "Trace device controls, threshold warnings, scenes, security, and system changes"
+							? "Trace device controls, threshold warnings, security, and system changes"
 							: "Monitor your home's climate and lighting conditions over the last 24 hours"}
 					</p>
 				</div>

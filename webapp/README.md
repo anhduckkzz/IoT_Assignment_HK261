@@ -9,7 +9,7 @@ Trang chủ gồm:
 - 3 cảm biến của board: nhiệt độ, độ ẩm (DHT20) và ánh sáng (%).
 - Thẻ **Gateway AI analysis**: kết quả T09, gồm điểm của mô hình học máy.
 - 2 nút Quick Controls: đèn RGB, quạt.
-- Các chế độ Movie/Sleep/Away và sơ đồ nhà.
+- Sơ đồ nhà và ô LCD hiển thị cùng lúc mọi trang của màn hình LCD 16x2 trên board.
 - Nhật ký sự kiện (N06): lệnh điều khiển, hành động của trợ lý, sự kiện do AI phát hiện.
 
 Trang Analytics vẽ biểu đồ từ lịch sử trong RAM của HEAR (tối đa 24 giờ).

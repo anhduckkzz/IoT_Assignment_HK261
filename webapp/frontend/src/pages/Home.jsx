@@ -4,7 +4,7 @@ import AiAssistant from '../components/chat/AI';
 import ControlCard from '../components/dashboard/ControlCard';
 import EnvironmentCards from '../components/dashboard/EnvironmentCards';
 import AiStatusCard from '../components/dashboard/AiStatusCard';
-import SceneCards from '../components/dashboard/SceneCards';
+import LcdMirror from '../components/dashboard/LcdMirror';
 import ActivityLog from '../components/dashboard/ActivityLog';
 import RuntimeBadge from '../components/dashboard/RuntimeBadge';
 import FloorPlan from '../components/FloorPlan'; 
@@ -14,19 +14,12 @@ import {
   fetchLatestSensorData,
   getDeviceStatus,
   subscribeLatestSensorData,
-  recordActivityLog,
   sendRpcCommand 
 } from '../services/api';
 
 const DEVICE_LABELS = {
   neo_led: 'RGB light',
   mini_fan: 'Fan living room',
-};
-
-const SCENE_LABELS = {
-  movie: 'Movie Mode',
-  sleep: 'Sleep Mode',
-  away: 'Away Mode',
 };
 
 const RIGHT_SIDEBAR_TRANSITION_MS = 300;
@@ -153,59 +146,6 @@ const Home = ({ user }) => {
     }
   };
 
-  const handleActivateScene = async (sceneId) => {
-    setIsSubmittingControl(true);
-    const sceneLabel = SCENE_LABELS[sceneId] || sceneId;
-    const sceneActivity = {
-      triggerSource: 'scene',
-      actorType: 'scene',
-      actorName: sceneLabel,
-      details: { scene_id: sceneId },
-    };
-    const sceneLogPromise = recordActivityLog({
-      target_id: sceneId,
-      device_name: sceneLabel,
-      room: 'Whole Home',
-      event_type: 'scene',
-      trigger_source: 'web_dashboard',
-      severity: 'info',
-      action: 'Scene Activated',
-      message: `${user?.full_name || 'Dashboard'} activated ${sceneLabel}.`,
-      actor_type: 'user',
-      actor_name: user?.full_name || 'Dashboard',
-      details: { scene_id: sceneId },
-      show_on_sidebar: true,
-    }).catch((logError) => {
-      console.warn('Failed to record scene activity:', logError);
-    });
-
-    try {
-      if (sceneId === 'movie') {
-        await Promise.all([
-          controlDeviceState('neo_led', false, sceneActivity),
-          controlDeviceState('mini_fan', true, sceneActivity),
-        ]);
-      } 
-      else if (sceneId === 'sleep') {
-        await Promise.all([
-          controlDeviceState('neo_led', false, sceneActivity),
-        ]);
-      } 
-      else if (sceneId === 'away') {
-        await Promise.all([
-          controlDeviceState('neo_led', false, sceneActivity),
-          controlDeviceState('mini_fan', false, sceneActivity),
-        ]);
-      }
-      await sceneLogPromise;
-    } catch (error) {
-      console.error(`Failed to activate scene ${sceneId}:`, error);
-      setTelemetryError(error.message || `Failed to activate ${sceneId}`);
-    } finally {
-      setIsSubmittingControl(false);
-    }
-  };
-
   const handleIntensityChange = async (deviceId, percentValue, pwmValue, rpcMethod) => {
     if (!rpcMethod) return;
     try {
@@ -269,13 +209,10 @@ const Home = ({ user }) => {
           <h4 className="font-medium mb-3">Environment & Safety</h4>
           {telemetryError && <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{telemetryError}</div>}
           <EnvironmentCards data={sensorData} thresholds={ENVIRONMENT_THRESHOLDS} />
+          <LcdMirror data={sensorData} />
           <AiStatusCard />
         </section>
 
-        <section>
-          <h4 className="font-medium mb-3">Smart Scenes</h4>
-          <SceneCards isSubmitting={isSubmittingControl} onActivateScene={handleActivateScene} />
-        </section>
 
         <section>
           <h4 className="font-medium mb-3">House Floor Plan</h4>

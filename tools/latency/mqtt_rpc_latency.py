@@ -43,7 +43,7 @@ def main() -> int:
 	parser.add_argument("--count", type=int, default=100)
 	parser.add_argument("--interval-ms", type=int, default=250)
 	parser.add_argument("--timeout-ms", type=int, default=3000)
-	parser.add_argument("--method", choices=["setStateRGB", "setStateRELAY", "setStateFAN"], default="setStateRGB")
+	parser.add_argument("--method", choices=["setStateRGB", "setStateFAN"], default="setStateRGB")
 	parser.add_argument("--params", default="true", help="JSON value, e.g. true or false")
 	parser.add_argument("--toggle", action="store_true", help="alternate true/false each request")
 	parser.add_argument("--request-prefix", default="v1/devices/me/rpc/request")

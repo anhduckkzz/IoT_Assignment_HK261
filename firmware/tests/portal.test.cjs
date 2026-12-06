@@ -7,7 +7,7 @@ const element = id => {
   if (!nodes.has(id)) nodes.set(id, {textContent:'',className:'',listeners:{},addEventListener(n,f){this.listeners[n]=f;}});
   return nodes.get(id);
 };
-const buttons = ['fan','relay','rgb'].flatMap(target => ['true','false'].map(state => ({...element(target+state),dataset:{target,state}})));
+const buttons = ['fan','rgb'].flatMap(target => ['true','false'].map(state => ({...element(target+state),dataset:{target,state}})));
 let ready, timeout, socket;
 class WS {static OPEN=1; constructor(){socket=this;this.readyState=1;this.sent=[];}send(data){this.sent.push(JSON.parse(data));}}
 const context = vm.createContext({console, Math, Date, WebSocket:WS,
@@ -27,8 +27,8 @@ assert.match(element('control-result').textContent,/failed/);
 buttons[1].listeners.click();request=socket.sent.at(-1);assert.equal(request.state,false);
 message({type:'control_ack',request_id:request.request_id,target:'fan',ok:true,state:false,confirmation:'firmware_state_only'});
 assert.match(element('control-result').textContent,/physical actuation has not been verified/);
-message({type:'local_status',temperature:28.25,humidity:60,light:40,fan:false,relay:true,rgb:false});
-assert.equal(element('temperature').textContent,'28.3');assert.equal(element('state-relay').textContent,'On');
+message({type:'local_status',temperature:28.25,humidity:60,light:40,fan:false,rgb:true});
+assert.equal(element('temperature').textContent,'28.3');assert.equal(element('state-rgb').textContent,'On');
 buttons[0].listeners.click();timeout();assert.match(element('control-result').textContent,/Timeout/);
 socket.readyState=3;socket.onclose();assert(buttons.every(b=>b.disabled));assert.equal(element('temperature').textContent,'Unknown');
 const source=fs.readFileSync(root+'/src/task_webserver.cpp','utf8');

@@ -4,6 +4,7 @@ import {
   Droplets,
   Fan,
   Lightbulb,
+  Monitor,
   RefreshCw,
   SunMedium,
   Thermometer,
@@ -27,14 +28,58 @@ const COMMAND_CONFIRM_TIMEOUT_MS = 8_000;
 const DEFAULT_DIMMABLE_ON_PERCENT = 50;
 const FAN_ON_PERCENT = 100;
 
+// Devices that exist on the Yolo UNO board (all of them sit on the same board).
+// x / y are percentages of the floor plan image.
 const markerDefinitions = [
+  {
+    id: 'lcd',
+    name: 'LCD 16x2',
+    type: 'display',
+    room: 'Living Room',
+    x: 33,
+    y: 26,
+    Icon: Monitor,
+  },
+  {
+    id: 'temperature',
+    name: 'Temperature (DHT20)',
+    type: 'sensor',
+    sensor: 'temperature',
+    unit: 'C',
+    room: 'Living Room',
+    x: 40,
+    y: 14,
+    Icon: Thermometer,
+  },
+  {
+    id: 'humidity',
+    name: 'Humidity (DHT20)',
+    type: 'sensor',
+    sensor: 'humidity',
+    unit: '%',
+    room: 'Living Room',
+    x: 46,
+    y: 14,
+    Icon: Droplets,
+  },
+  {
+    id: 'light',
+    name: 'Light sensor',
+    type: 'sensor',
+    sensor: 'light',
+    unit: '%',
+    room: 'Living Room',
+    x: 52,
+    y: 14,
+    Icon: SunMedium,
+  },
   {
     id: 'neo_led',
     name: 'RGB LED',
     type: 'light',
-    room: 'Bedroom',
-    x: 83,
-    y: 47,
+    room: 'Living Room',
+    x: 42,
+    y: 30,
     target: 'neo_led',
     Icon: Lightbulb,
   },
@@ -43,46 +88,63 @@ const markerDefinitions = [
     name: 'Mini Fan',
     type: 'fan',
     room: 'Living Room',
-    x: 35,
-    y: 6,
+    x: 60,
+    y: 52,
     target: 'mini_fan',
     Icon: Fan,
   },
-  {
-    id: 'temperature',
-    name: 'Temperature',
-    type: 'sensor',
-    sensor: 'temperature',
-    unit: 'C',
-    room: 'Living Room',
-    x: 55,
-    y: 93,
-    Icon: Thermometer,
-  },
-  {
-    id: 'humidity',
-    name: 'Humidity',
-    type: 'sensor',
-    sensor: 'humidity',
-    unit: '%',
-    room: 'Living Room',
-    x: 50,
-    y: 93,
-    Icon: Droplets,
-  },
-// Cảm biến ánh sáng, correct later  
-  {
-    id: 'photon',
-    name: 'Photon',
-    type: 'sensor',
-    sensor: 'photon',
-    unit: '%',
-    room: 'Living Room',
-    x: 53,
-    y: 7,
-    Icon: SunMedium,
-  },
 ];
+
+// ---- LCD 16x2: same pages and wording as firmware/src/LCD_display.cpp ----
+const LCD_PAGE_MS = 3000;
+
+const lcdEnvStatus = (t, h, light, cls) => {
+  if (t === null || h === null) return 'SENSOR ERR';
+  if (cls === 1) return 'FIRE ALERT!';
+  if (cls === 2) return 'SENSOR FAULT';
+  if (t >= 35 || h >= 85) return 'WARNING!';
+  if (t >= 30) return 'HOT';
+  if (t < 20) return 'COLD';
+  if (h >= 80) return 'HUMID';
+  if (light !== null && light < 10) return 'DARK';
+  return 'COMFORT';
+};
+
+const numOrNull = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+const buildLcdPages = (telemetry, online) => {
+  const t = numOrNull(getSensorValue(telemetry, 'temperature'));
+  const h = numOrNull(getSensorValue(telemetry, 'humidity'));
+  const light = numOrNull(getSensorValue(telemetry, 'light'));
+  const tinyml = telemetry?.sensors?.tinyml ?? {};
+  const cls = numOrNull(tinyml.class);
+  const conf = numOrNull(tinyml.confidence);
+  const fanOn = getDeviceStatus(telemetry, 'mini_fan') === true;
+  const rgbOn = getDeviceStatus(telemetry, 'neo_led') === true;
+  const net = telemetry?.network ?? {};
+  const wifiOk = typeof net.wifi_connected === 'boolean' ? net.wifi_connected : online;
+  const cloudOk = typeof net.mqtt_connected === 'boolean' ? net.mqtt_connected : online;
+
+  const env = [
+    `T:${t === null ? ' -- ' : t.toFixed(1).padStart(4)}C H:${h === null ? '--' : h.toFixed(0).padStart(2)}%`,
+    `L:${light === null ? '---' : light.toFixed(0).padStart(3)}% ${lcdEnvStatus(t, h, light, cls)}`,
+  ];
+  const devices = [
+    `FAN:${fanOn ? 'ON ' : 'OFF'} RGB:${rgbOn ? 'ON' : 'OFF'}`,
+    `FanPWR:${String(fanOn ? 100 : 0).padStart(3)}%`,
+  ];
+  const ai =
+    cls === null
+      ? ['AI: warming up', 'TinyML on-board']
+      : [`AI:${tinyml.label ?? ['normal', 'heat_fire', 'sensor_fault'][cls] ?? 'unknown'}`, `Conf: ${((conf ?? 0) * 100).toFixed(0).padStart(3)}%`];
+  const link = [`WiFi:${wifiOk ? 'OK' : '--'} Cloud:${cloudOk ? 'OK' : '--'}`, 'HEAR FW'];
+
+  return [env, devices, ai, link].map(([a, b]) => [a.slice(0, 16).padEnd(16), b.slice(0, 16).padEnd(16)]);
+};
 
 const boolLabel = (value) => {
   if (value === true) return 'ON';
@@ -125,6 +187,13 @@ const toTimeMs = (value) => {
 
 const buildMarkers = (telemetry) =>
   markerDefinitions.map((definition) => {
+    if (definition.type === 'display') {
+      return {
+        ...definition,
+        lcdPages: buildLcdPages(telemetry, true),
+      };
+    }
+
     if (definition.type === 'sensor') {
       return {
         ...definition,
@@ -139,6 +208,9 @@ const buildMarkers = (telemetry) =>
   });
 
 const getMarkerLabel = (marker) => {
+  if (marker.type === 'display') {
+    return (marker.lcdPages?.[0] ?? []).join(' | ').trim();
+  }
   if (marker.type === 'sensor') {
     return `${formatNumber(marker.value)} ${marker.unit}`;
   }
@@ -147,6 +219,7 @@ const getMarkerLabel = (marker) => {
 
 function DeviceMarker({ marker, selected, stale, pending, intensity, onLeftClick, onRightClick }) {
   const isSensor = marker.type === 'sensor';
+  const isDisplay = marker.type === 'display';
   const isOn = marker.status === true;
   const isLit = intensity > 0;
   const Icon = marker.Icon;
@@ -171,12 +244,14 @@ function DeviceMarker({ marker, selected, stale, pending, intensity, onLeftClick
         border: selected ? '3px solid #DF6D14' : '2px solid white',
         background: isSensor
           ? 'rgba(66, 122, 181, 0.95)'
+          : isDisplay
+            ? 'rgba(15, 118, 110, 0.96)'
           : isLit
             ? 'rgba(58, 125, 68, 0.96)'
             : isOn
               ? 'rgba(58, 125, 68, 0.96)'
               : 'rgba(107, 114, 128, 0.9)',
-        color: isSensor || isOn || isLit ? '#ffffff' : 'white',
+        color: isSensor || isDisplay || isOn || isLit ? '#ffffff' : 'white',
         opacity: stale ? 0.65 : 1,
         boxShadow: isOn || isLit
           ? '0 0 28px rgba(58, 125, 68, 0.96), 0 8px 20px rgba(0,0,0,0.35)'
@@ -202,6 +277,35 @@ function LightGlow({ marker, stale }) {
         height: 'clamp(120px, 34vw, 220px)',
       }}
     />
+  );
+}
+
+function LcdPreview({ telemetry, online }) {
+  const [page, setPage] = useState(0);
+  const pages = useMemo(() => buildLcdPages(telemetry, online), [telemetry, online]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setPage((p) => (p + 1) % 4), LCD_PAGE_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const [line0, line1] = pages[page];
+  return (
+    <div style={styles.lcdBox}>
+      <div style={styles.lcdScreen}>
+        <div>{line0}</div>
+        <div>{line1}</div>
+      </div>
+      <div style={styles.lcdDots}>
+        {pages.map((_, i) => (
+          <span key={i} style={{ ...styles.lcdDot, opacity: i === page ? 1 : 0.25 }} />
+        ))}
+      </div>
+      <p style={{ ...styles.muted, fontSize: 12, marginTop: 8 }}>
+        Preview of the board LCD, rebuilt from live telemetry. Pages rotate every {LCD_PAGE_MS / 1000}s:
+        environment, devices, AI, link.
+      </p>
+    </div>
   );
 }
 
@@ -346,6 +450,8 @@ function DevicePanel({
         <b>Updated:</b>{' '}
         {telemetry.updatedAt ? new Date(telemetry.updatedAt).toLocaleTimeString() : 'unknown'}
       </p>
+
+      {marker.type === 'display' && <LcdPreview telemetry={telemetry} online={!stale} />}
 
       {isControllable && isDimmable ? (
         <div style={styles.sliderContainer}>
@@ -606,7 +712,11 @@ export default function FloorPlan() {
                 stale={stale}
                 pending={pendingCommand?.id === marker.id}
                 intensity={deviceIntensity[marker.id] ?? 0}
-                onLeftClick={() => marker.target && toggleDevice(marker)}
+                onLeftClick={() =>
+                  marker.target
+                    ? toggleDevice(marker)
+                    : setSelectedId(selectedId === marker.id ? null : marker.id)
+                }
                 onRightClick={() => setSelectedId(selectedId === marker.id ? null : marker.id)}
               />
             ))}
@@ -798,6 +908,35 @@ const styles = {
     color: '#334155',
     fontWeight: 800,
     zIndex: 10,
+  },
+  lcdBox: {
+    marginTop: 12,
+  },
+  lcdScreen: {
+    background: '#9bc53d',
+    color: '#1f2d0a',
+    fontFamily: "'Courier New', Consolas, monospace",
+    fontSize: 17,
+    lineHeight: 1.5,
+    letterSpacing: 1,
+    whiteSpace: 'pre',
+    padding: '10px 12px',
+    borderRadius: 6,
+    border: '4px solid #334155',
+    boxShadow: 'inset 0 0 12px rgba(0,0,0,0.25)',
+    overflow: 'hidden',
+  },
+  lcdDots: {
+    display: 'flex',
+    gap: 6,
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  lcdDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 999,
+    background: '#334155',
   },
   spinIcon: {
     animation: 'spin 1s linear infinite',

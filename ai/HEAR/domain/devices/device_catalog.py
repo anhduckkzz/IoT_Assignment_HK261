@@ -82,30 +82,6 @@ LIGHT_PLACEMENTS = {
 	if placement.get("type") == "light"
 }
 
-# Scene catalog — mirrors the frontend's handleActivateScene logic exactly.
-# Each scene is a list of step dicts:
-#   {"type": "state",  "target": <device_target>, "state": <bool>}
-#   {"type": "value",  "target": <device_target>, "property": <str>, "value": <any>}
-SCENE_CATALOG: dict[str, list[dict]] = {
-	"movie": [
-		{"type": "state", "target": "neo_led",   "state": False},
-		{"type": "state", "target": "mini_fan",  "state": True},
-	],
-	"sleep": [
-		{"type": "state", "target": "neo_led",   "state": False},
-	],
-	"away": [
-		{"type": "state", "target": "neo_led",   "state": False},
-		{"type": "state", "target": "mini_fan",  "state": False},
-	],
-}
-
-SCENE_LABELS: dict[str, str] = {
-	"movie": "Movie Mode",
-	"sleep": "Sleep Mode",
-	"away":  "Away Mode",
-}
-
 # The board firmware only exposes on/off (setStateFAN/RGB), so there is
 # no adjustable value (brightness, speed, color) to set. The set_device_value
 # capability is not registered while this is empty.

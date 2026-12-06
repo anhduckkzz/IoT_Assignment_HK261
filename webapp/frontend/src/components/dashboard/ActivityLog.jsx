@@ -8,7 +8,6 @@ import {
   Power,
   RefreshCw,
   ShieldAlert,
-  SlidersHorizontal,
   XCircle,
 } from 'lucide-react';
 import { ACTIVITY_LOG_UPDATED_EVENT, fetchActivityLogs } from '../../services/api';
@@ -63,7 +62,6 @@ const triggerLabels = {
   automation: 'Automation',
   schedule: 'Schedule',
   auth: 'Security',
-  scene: 'Scene',
   simulator: 'Simulator',
   system: 'System',
 };
@@ -154,7 +152,6 @@ const getLogIcon = (log) => {
   if (log.severity === 'warning' || log.eventType === 'threshold') return AlertTriangle;
   if (log.triggerSource === 'hear_assistant') return Bot;
   if (log.action?.toLowerCase().includes('off') || log.severity === 'neutral') return XCircle;
-  if (log.eventType === 'scene') return SlidersHorizontal;
   if (log.eventType === 'control') return Power;
   if (log.severity === 'success') return CheckCircle2;
   return Info;

@@ -145,7 +145,7 @@ function initWebSocket() {
 		clearInterval(statusTimer);
 		finishControl("Disconnected: device state is unknown.");
 		setControlsEnabled(false);
-		["temperature", "humidity", "light", "state-fan", "state-relay", "state-rgb"].forEach(id => document.getElementById(id).textContent = "Unknown");
+		["temperature", "humidity", "light", "state-fan", "state-rgb"].forEach(id => document.getElementById(id).textContent = "Unknown");
 		setConnectionStatus("Offline (Test Mode)", "disconnected");
 		reconnectTimer = setTimeout(initWebSocket, 3000);
 	};
@@ -162,7 +162,7 @@ function onMessage(event) {
 		const data = JSON.parse(event.data);
 		if (data.type === "local_status") {
 			["temperature", "humidity", "light"].forEach(id => document.getElementById(id).textContent = typeof data[id] === "number" ? data[id].toFixed(1) : "Unknown");
-			["fan", "relay", "rgb"].forEach(id => document.getElementById(`state-${id}`).textContent = typeof data[id] === "boolean" ? (data[id] ? "On" : "Off") : "Unknown");
+			["fan", "rgb"].forEach(id => document.getElementById(`state-${id}`).textContent = typeof data[id] === "boolean" ? (data[id] ? "On" : "Off") : "Unknown");
 		}
 		if (data.type === "control_ack" && pendingControl && data.request_id === pendingControl.request_id) {
 			const matches = data.ok === true && data.target === pendingControl.target && data.state === pendingControl.state && data.confirmation === "firmware_state_only";

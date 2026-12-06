@@ -1,0 +1,111 @@
+{
+  "ruleChain": {
+    "additionalInfo": {
+      "description": "HEAR: tự bật đèn RGB khi ánh sáng dưới ngưỡng"
+    },
+    "name": "HEAR Auto Light",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null
+  },
+  "metadata": {
+    "version": null,
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "additionalInfo": {
+          "description": "Đọc rgb_state của board để không gửi lệnh bật lặp lại",
+          "layoutX": 250,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Lấy trạng thái đèn RGB",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 2,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [
+            "rgb_state"
+          ],
+          "sharedAttributeNames": [
+            "auto_light"
+          ],
+          "serverAttributeNames": [],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "True khi light < 10 và đèn RGB chưa bật",
+          "layoutX": 520,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Công tắc bật, tối dưới ngưỡng, đèn đang tắt",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// Ngưỡng ánh sáng (%), khớp LIGHT_MIN_PERCENT trong .env\nvar THRESHOLD = 10;\n// Chỉ chạy khi công tắc 'Tự động bật đèn theo ánh sáng' trên dashboard đang bật (shared attribute auto_light)\nreturn metadata.ss_auto_light === 'true' && typeof msg.light !== 'undefined' && Number(msg.light) < THRESHOLD && metadata.cs_rgb_state !== 'true';",
+          "tbelScript": "return metadata.ss_auto_light == \"true\" && msg.light != null && msg.light < 10 && metadata.cs_rgb_state != \"true\";"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Đổi message thành RPC setStateRGB = true",
+          "layoutX": 800,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Tạo lệnh bật đèn RGB",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return {msg: {method: 'setStateRGB', params: true}, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'};",
+          "tbelScript": "return {msg: {method: \"setStateRGB\", params: true}, metadata: metadata, msgType: \"RPC_CALL_FROM_SERVER_TO_DEVICE\"};"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Gửi lệnh tới board qua gateway",
+          "layoutX": 1080,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Gửi RPC bật đèn RGB",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "True"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
