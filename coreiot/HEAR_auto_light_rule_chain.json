@@ -51,9 +51,9 @@
         "singletonMode": false,
         "configurationVersion": 0,
         "configuration": {
-          "scriptLang": "JS",
-          "jsScript": "// Ngưỡng ánh sáng (%), khớp LIGHT_MIN_PERCENT trong .env\nvar THRESHOLD = 10;\n// Chỉ chạy khi công tắc 'Tự động bật đèn theo ánh sáng' trên dashboard đang bật (shared attribute auto_light)\nreturn metadata.ss_auto_light === 'true' && typeof msg.light !== 'undefined' && Number(msg.light) < THRESHOLD && metadata.cs_rgb_state !== 'true';",
-          "tbelScript": "return metadata.ss_auto_light == \"true\" && msg.light != null && msg.light < 10 && metadata.cs_rgb_state != \"true\";"
+          "scriptLang": "TBEL",
+          "jsScript": "return metadata.shared_auto_light === 'true' && typeof msg.light !== 'undefined' && Number(msg.light) < 10 && metadata.cs_rgb_state !== 'true';",
+          "tbelScript": "// Ngưỡng ánh sáng (%), khớp LIGHT_MIN_PERCENT trong .env\n// auto_light là shared attribute (công tắc trên dashboard) nên có tiền tố shared_\nreturn metadata.shared_auto_light == \"true\" && msg.light != null && msg.light < 10 && metadata.cs_rgb_state != \"true\";"
         }
       },
       {
@@ -68,7 +68,7 @@
         "singletonMode": false,
         "configurationVersion": 0,
         "configuration": {
-          "scriptLang": "JS",
+          "scriptLang": "TBEL",
           "jsScript": "return {msg: {method: 'setStateRGB', params: true}, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'};",
           "tbelScript": "return {msg: {method: \"setStateRGB\", params: true}, metadata: metadata, msgType: \"RPC_CALL_FROM_SERVER_TO_DEVICE\"};"
         }

@@ -17,18 +17,22 @@ void sensor_dht20(void *pvParameters) {
 	while (1) {
 		vTaskDelayUntil(&lastWake, period);
 
-		float humid = NAN;
-		float temp	= NAN;
+		float humid	 = NAN;
+		float temp	 = NAN;
+		int	  status = DHT20_ERROR_CONNECT;
 
 		// I2C transaction: keep lock as short as possible
 		if (xSemaphoreTake(xDHT20Semaphore, pdMS_TO_TICKS(50)) == pdTRUE) {
-			dht20.read();
-			humid = dht20.getHumidity();
-			temp  = dht20.getTemperature();
+			status = dht20.read();
+			if (status == DHT20_OK) {
+				humid = dht20.getHumidity();
+				temp  = dht20.getTemperature();
+			}
 			xSemaphoreGive(xDHT20Semaphore);
 		}
 
-		const bool ok = (!isnan(humid) && !isnan(temp)) || 1;
+		// A failed read keeps the last good sample instead of publishing 0 C / 0 %
+		const bool ok = status == DHT20_OK && !isnan(humid) && !isnan(temp);
 
 		// Update shared latest data
 		if (ok && xSemaphoreTake(xDHT20Semaphore, pdMS_TO_TICKS(10)) == pdTRUE) {
@@ -42,7 +46,7 @@ void sensor_dht20(void *pvParameters) {
 				Serial.printf("[DHT20] Humidity: %.2f %%, Temperature: %.2f C\n", humid, temp);
 			}
 			else {
-				Serial.println("[DHT20] Failed to read data from DHT20 sensor!");
+				Serial.printf("[DHT20] Failed to read data from DHT20 sensor (status %d)\n", status);
 			}
 		}
 	}

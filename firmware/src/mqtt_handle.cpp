@@ -151,9 +151,12 @@ void publish_telemetry(float temp, float hum, float light) {
 		return;
 
 	StaticJsonDocument<320> doc;
-	doc["temperature"] = temp;
-	doc["humidity"]	   = hum;
-	doc["light"]	   = light;
+	// No valid DHT20 sample yet (or the mutex was busy): leave the keys out rather than send 0
+	if (!isnan(temp) && !isnan(hum)) {
+		doc["temperature"] = temp;
+		doc["humidity"]	   = hum;
+	}
+	doc["light"] = light;
 	if (anomaly_class >= 0) {
 		doc["anomaly_class"] = (int)anomaly_class;
 		doc["anomaly_label"] = anomaly_label(anomaly_class);
@@ -188,11 +191,12 @@ void mqtt_task(void *pvParameters) {
 		if (now - lastTelemetry >= INTERVAL) {
 			lastTelemetry = now;
 
-			float temp	= 0.0;
-			float hum	= 0.0;
+			float temp	= NAN;
+			float hum	= NAN;
 			float light = 0.0;
 
-			if (xSemaphoreTake(xDHT20Semaphore, pdMS_TO_TICKS(10)) == pdTRUE) {
+			// The DHT20 task and the LCD hold this mutex for a whole I2C transaction (~80 ms)
+			if (xSemaphoreTake(xDHT20Semaphore, pdMS_TO_TICKS(200)) == pdTRUE) {
 				temp = sensorData.temperature;
 				hum	 = sensorData.humidity;
 				xSemaphoreGive(xDHT20Semaphore);

@@ -283,7 +283,9 @@ class MQTTManager:
 		readings = [sensors["dht20"]["temperature"], sensors["dht20"]["humidity"], sensors["light"]["value"]]
 		metadata = {key: parsed[key] for key in ("fw_state", "fw_error", "current_fw_title", "current_fw_version", "fw_title", "fw_version") if key in parsed}
 		if metadata:
-			self.latest_metadata = {"received_at": datetime.now(UTC).isoformat(), "values": metadata}
+			# fw_state, current_fw_version... arrive in separate messages: keep the last value of each key
+			values = {**(self.latest_metadata.get("values") or {}), **metadata}
+			self.latest_metadata = {"received_at": datetime.now(UTC).isoformat(), "values": values}
 		if not any(value is not None for value in readings):
 			return  # Metadata/invalid samples cannot renew sensor presence or erase history.
 		observed_at = datetime.now(UTC)

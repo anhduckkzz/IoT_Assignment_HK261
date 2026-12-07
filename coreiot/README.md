@@ -5,14 +5,16 @@ CoreIOT configuration for the project. The whole team shares one account on app.
 | Component | Name | Role |
 |---|---|---|
 | Device | `IoT_Assignment_HEAR` | Main device (Yolo UNO ESP32-S3) |
-| Device profile | `IoT_Assignment_Profile` | 2 alarm rules (T13), uses the rule chain below |
-| Rule chain | `IoT_Assignment_RuleChain` | Stores data; when temperature exceeds `temp_threshold` it sends the RPC `setStateFAN` true (T12), and false again 2 C below the threshold (hysteresis) |
+| Device profile | `IoT_Assignment_Profile` | 3 alarm rules (T13), OTA package `HEAR_FW 1.0.1` assigned (T14) |
+| Rule chain | `Root Rule Chain` | Starts with a Device Profile node (evaluates the alarm rules), saves data, forwards telemetry to the two rule chains below |
+| Rule chain | `IoT_Assignment_RuleChain` | Only when `auto_mode` is true: when temperature exceeds `temp_threshold` it sends the RPC `setStateFAN` true (T12), and false again 2 C below the threshold (hysteresis) |
 | Rule chain | `HEAR Auto Light` | When `light` is below 10 % and the RGB LED is off, it sends the RPC `setStateRGB` true. Active only if `auto_light` is true (file `HEAR_auto_light_rule_chain.json`) |
-| Dashboard | `IoT_Assignment_HEAR Dashboard` | 4 value cards, 2 charts, 4 switches, alarm table (T11) |
+| Dashboard | `IoT_Assignment_HEAR Dashboard` | Header, 4 value cards, 2 charts, 4 switches (fan, RGB, auto fan, auto light), 4 AI cards, alarm table (T11) |
+| Notification rule | `HEAR - Cảnh báo cảm biến (T13)` | Web + email to tenant administrators when an alarm is created, changes severity or is cleared |
 
 Device shared attributes: `temp_threshold` (35), `auto_mode` (true, enables the fan rule), `auto_light` (true, enables the light rule), `telemetry_interval_ms` (5000), `rgb_color` (#FFFFFF).
 
-Alarms: High temperature (Major, from `temp_threshold`), Low humidity (Warning, below 30 %).
+Alarms: High temperature (Major, above `temp_threshold`, cleared at or below it), Low humidity (Warning, below 30 %), AI anomaly (Major, `ai_score >= 0.8`, cleared below 0.4).
 
 ### Gateway AI results (T09)
 
