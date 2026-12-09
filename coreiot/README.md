@@ -8,7 +8,7 @@ CoreIOT configuration for the project. The whole team shares one account on app.
 | Device profile | `IoT_Assignment_Profile` | 3 alarm rules (T13), OTA package `HEAR_FW 1.0.1` assigned (T14) |
 | Rule chain | `Root Rule Chain` | Starts with a Device Profile node (evaluates the alarm rules), saves data, forwards telemetry to the two rule chains below |
 | Rule chain | `IoT_Assignment_RuleChain` | Only when `auto_mode` is true: when temperature exceeds `temp_threshold` it sends the RPC `setStateFAN` true (T12), and false again 2 C below the threshold (hysteresis) |
-| Rule chain | `HEAR Auto Light` | When `light` is below 10 % and the RGB LED is off, it sends the RPC `setStateRGB` true. Active only if `auto_light` is true (file `HEAR_auto_light_rule_chain.json`) |
+| Rule chain | `HEAR Auto Light` | When `light` is below 10 % and the RGB LED is off, it sends the RPC `setStateRGB` true and sets the server attribute `auto_light_lit`. When `light` rises above 50 % and the LED was turned on by this rule, it sends `setStateRGB` false (an LED turned on by hand stays on). Active only if `auto_light` is true (file `HEAR_auto_light_rule_chain.json`) |
 | Dashboard | `IoT_Assignment_HEAR Dashboard` | Header, 4 value cards, 2 charts, 4 switches (fan, RGB, auto fan, auto light), 4 AI cards, alarm table (T11) |
 | Notification rule | `HEAR - Cảnh báo cảm biến (T13)` | Web + email to tenant administrators when an alarm is created, changes severity or is cleared |
 

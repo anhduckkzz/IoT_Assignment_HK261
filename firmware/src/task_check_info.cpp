@@ -85,7 +85,7 @@ bool loadPreferences() {
 	if (prefs.getBool(FACTORY_RESET_KEY, false)) {
 		WIFI_SSID		= "";
 		WIFI_PASS		= "";
-		CORE_IOT_SERVER = "";
+		CORE_IOT_SERVER = DEFAULT_MQTT_HOST;
 		CORE_IOT_PORT	= "1883";
 		CORE_IOT_TOKEN	= "";
 		prefs.end();

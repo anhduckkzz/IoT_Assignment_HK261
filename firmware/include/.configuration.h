@@ -83,6 +83,9 @@
 #define LCD_I2C_ADDR                0x21
 #define LCD_PAGE_MS                 3000
 
+// Default MQTT broker: the laptop gateway as seen from its Windows Mobile Hotspot (always 192.168.137.1)
+#define DEFAULT_MQTT_HOST           "192.168.137.1"
+
 #define ANALOG_GPIO_PIN             ANALOG_PORT_1_PIN
 #define LIGHT_SENSOR_PIN            ANALOG_PORT_2_PIN
 #define SOIL_MOISTURE_PIN           ANALOG_PORT_4_PIN

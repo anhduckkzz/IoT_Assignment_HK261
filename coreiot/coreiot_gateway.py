@@ -31,6 +31,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 import urllib.error
@@ -60,7 +61,15 @@ def ai_to_telemetry(payload: bytes) -> str | None:
     if not isinstance(data, dict):
         return None
     flat = {f"ai_{k}": v for k, v in data.items() if isinstance(v, (int, float, str, bool))}
-    return json.dumps(flat) if flat else None
+    # ensure_ascii=False: Vietnamese text stays readable (UTF-8) in the log and on CoreIOT
+    return json.dumps(flat, ensure_ascii=False) if flat else None
+
+
+def show(payload) -> str:
+    """Payload as readable text for the console log."""
+    if isinstance(payload, bytes):
+        payload = payload.decode("utf-8", errors="replace")
+    return payload[:120]
 
 
 class EchoGuard:
@@ -120,6 +129,10 @@ def start_ota_proxy(port: int, cloud_host: str):
 
 
 def main():
+    # Windows consoles/pipes may default to cp1252; Vietnamese AI messages must not crash the log
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--local-host", default=os.getenv("LOCAL_MQTT_HOST", "127.0.0.1"))
     ap.add_argument("--local-port", type=int, default=int(os.getenv("LOCAL_MQTT_PORT", "1883")))
@@ -138,7 +151,7 @@ def main():
     def down(topic: str, payload: bytes):
         echo.remember(topic, payload)
         local.publish(topic, payload)
-        print("down", topic, payload[:120])
+        print("down", topic, show(payload))
 
     def on_cloud_connect(c, u, f, rc, p=None):
         print("CoreIOT:", "connected" if rc == 0 else f"failed {rc}")
@@ -162,7 +175,7 @@ def main():
             body = ai_to_telemetry(msg.payload)
             if body:
                 cloud.publish(TELEMETRY, body, qos=1)
-                print("up ai", body[:120])
+                print("up ai", show(body))
             return
         if msg.topic.startswith(RPC_RESP):
             req_id = msg.topic.rsplit("/", 1)[-1]
@@ -170,7 +183,7 @@ def main():
                 return  # RPC sent locally (HEAR AI / web dashboard): CoreIOT does not expect it
             cloud_rpc_ids.discard(req_id)
         cloud.publish(msg.topic, msg.payload, qos=1 if msg.topic == TELEMETRY else 0)
-        print("up", msg.topic, msg.payload[:120])
+        print("up", msg.topic, show(msg.payload))
 
     cloud.on_connect, cloud.on_message = on_cloud_connect, on_cloud_message
     local.on_connect, local.on_message = on_local_connect, on_local_message

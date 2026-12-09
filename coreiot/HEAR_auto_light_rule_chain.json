@@ -1,7 +1,7 @@
 {
   "ruleChain": {
     "additionalInfo": {
-      "description": "HEAR: tự bật đèn RGB khi ánh sáng dưới ngưỡng"
+      "description": "HEAR: tự bật đèn RGB khi tối, tự tắt khi sáng lại (chỉ tắt đèn do rule bật)"
     },
     "name": "HEAR Auto Light",
     "type": "CORE",
@@ -34,7 +34,9 @@
           "sharedAttributeNames": [
             "auto_light"
           ],
-          "serverAttributeNames": [],
+          "serverAttributeNames": [
+            "auto_light_lit"
+          ],
           "latestTsKeyNames": [],
           "getLatestValueWithTs": false
         }
@@ -46,7 +48,7 @@
           "layoutY": 150
         },
         "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
-        "name": "Công tắc bật, tối dưới ngưỡng, đèn đang tắt",
+        "name": "Bật: công tắc bật, tối < 10 %, đèn đang tắt",
         "debugSettings": null,
         "singletonMode": false,
         "configurationVersion": 0,
@@ -87,6 +89,124 @@
         "configuration": {
           "timeoutInSeconds": 60
         }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 800,
+          "layoutY": 40
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Ghi nhớ: đèn do rule bật",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: {auto_light_lit: true}, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST'};",
+          "tbelScript": "return {msg: {auto_light_lit: true}, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Server attribute: đèn đang sáng do rule bật",
+          "layoutX": 1080,
+          "layoutY": 40
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Lưu cờ auto_light_lit",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 2,
+        "configuration": {
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 520,
+          "layoutY": 300
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Tắt: công tắc bật, sáng > 50 %, đèn do rule bật",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return metadata.shared_auto_light === 'true' && typeof msg.light !== 'undefined' && Number(msg.light) > 50 && metadata.cs_rgb_state === 'true' && metadata.ss_auto_light_lit === 'true';",
+          "tbelScript": "// Chỉ tắt đèn do chính rule này bật (bật tay thì giữ nguyên)\nreturn metadata.shared_auto_light == \"true\" && msg.light != null && msg.light > 50 && metadata.cs_rgb_state == \"true\" && metadata.ss_auto_light_lit == \"true\";"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 800,
+          "layoutY": 300
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Tạo lệnh tắt đèn RGB",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: {method: 'setStateRGB', params: false}, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'};",
+          "tbelScript": "return {msg: {method: \"setStateRGB\", params: false}, metadata: metadata, msgType: \"RPC_CALL_FROM_SERVER_TO_DEVICE\"};"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Gửi lệnh tới board qua gateway",
+          "layoutX": 1080,
+          "layoutY": 300
+        },
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Gửi RPC tắt đèn RGB",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 800,
+          "layoutY": 420
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Xoá cờ auto_light_lit",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: {auto_light_lit: false}, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST'};",
+          "tbelScript": "return {msg: {auto_light_lit: false}, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 520,
+          "layoutY": 420
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Đèn đã tắt tay mà cờ còn bật",
+        "debugSettings": null,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return metadata.ss_auto_light_lit === 'true' && metadata.cs_rgb_state !== 'true' && typeof msg.light !== 'undefined';",
+          "tbelScript": "return metadata.ss_auto_light_lit == \"true\" && metadata.cs_rgb_state != \"true\" && msg.light != null;"
+        }
       }
     ],
     "connections": [
@@ -104,6 +224,51 @@
         "fromIndex": 2,
         "toIndex": 3,
         "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 4,
+        "type": "True"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 5,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 6,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 7,
+        "type": "True"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 9,
+        "type": "True"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 5,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 10,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 9,
+        "type": "True"
       }
     ],
     "ruleChainConnections": null

@@ -7,7 +7,7 @@ String WIFI_SSID = "";
 String WIFI_PASS = "";
 
 String CORE_IOT_TOKEN  = "";
-String CORE_IOT_SERVER = "app.coreiot.io";
+String CORE_IOT_SERVER = DEFAULT_MQTT_HOST;  // laptop gateway on the Windows Mobile Hotspot
 String CORE_IOT_PORT   = "1883";
 
 boolean isWifiConnected = false;

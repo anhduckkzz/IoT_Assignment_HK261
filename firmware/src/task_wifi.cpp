@@ -123,3 +123,35 @@ bool Wifi_reconnect(uint32_t timeoutMs) {
 	isWifiConnected = false;
 	return startSTA(timeoutMs);
 }
+
+void wifi_recovery_task(void *pvParameters) {
+	(void)pvParameters;
+	const TickType_t period = pdMS_TO_TICKS(30000);
+
+	while (1) {
+		vTaskDelay(period);
+
+		const wifi_mode_t mode = WiFi.getMode();
+		const bool apUp = mode == WIFI_AP || mode == WIFI_AP_STA;
+		// someone is using the config page, or the board already left AP mode
+		if (!apUp || WiFi.softAPgetStationNum() > 0 || !wifiHasCredentials()) {
+			continue;
+		}
+
+		if (mode == WIFI_AP) {
+			WiFi.mode(WIFI_AP_STA);  // keep the AP, enable the station interface for scanning
+		}
+		const int count = WiFi.scanNetworks();
+		bool found = false;
+		for (int i = 0; i < count && !found; i++) {
+			found = WiFi.SSID(i) == WIFI_SSID;
+		}
+		WiFi.scanDelete();
+
+		if (found) {
+			Serial.println("[WIFI] Saved network is back (" + WIFI_SSID + "): restarting to reconnect.");
+			delay(200);
+			ESP.restart();
+		}
+	}
+}

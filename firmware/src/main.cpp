@@ -14,6 +14,8 @@ void setup() {
 			Serial.println("[INIT] WiFi connection failed. Config portal remains available.");
 			startAP();
 			Webserver_reconnect();
+			// e.g. the laptop hotspot was off at boot: come back by itself when it returns
+			xTaskCreate(wifi_recovery_task, "WiFi recovery", 4096, NULL, PRIO_INPUT, NULL);
 		}
 	}
 

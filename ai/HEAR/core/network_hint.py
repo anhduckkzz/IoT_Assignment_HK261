@@ -19,6 +19,8 @@ from dotenv import dotenv_values
 
 AP_SSID = "HEAR-Board-Config"
 AP_PREFIX = "192.168.4."
+# Windows Mobile Hotspot always gives the laptop this address; the board joins the hotspot
+HOTSPOT_IP = "192.168.137.1"
 _ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -60,6 +62,40 @@ def _wifi_ipv4() -> str:
 		return ""
 
 
+def _hotspot_ip() -> str:
+	"""HOTSPOT_IP when the Windows Mobile Hotspot is on (an adapter holds that address)."""
+	try:
+		import psutil
+
+		for addrs in psutil.net_if_addrs().values():
+			if any(a.family == socket.AF_INET and a.address == HOTSPOT_IP for a in addrs):
+				return HOTSPOT_IP
+	except Exception:  # noqa: BLE001
+		pass
+	return ""
+
+
+_HOTSPOT_SSID_PS = (
+	"$cp=[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]"
+	"::GetInternetConnectionProfile();"
+	"$tm=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,"
+	"ContentType=WindowsRuntime]::CreateFromConnectionProfile($cp);"
+	"$tm.GetCurrentAccessPointConfiguration().Ssid"
+)
+
+
+def _hotspot_ssid() -> str:
+	"""Network name of the Windows Mobile Hotspot (WinRT, needs Windows PowerShell 5.1)."""
+	if sys.platform != "win32":
+		return ""
+	try:
+		out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", _HOTSPOT_SSID_PS],
+							 capture_output=True, text=True, timeout=10).stdout
+		return out.strip().splitlines()[-1].strip() if out.strip() else ""
+	except Exception:  # noqa: BLE001
+		return ""
+
+
 class NetworkHint:
 	def __init__(self) -> None:
 		self.ssid = ""
@@ -74,11 +110,18 @@ class NetworkHint:
 		self._stop.set()
 
 	def _run(self) -> None:
+		hotspot_ssid = ""
 		while not self._stop.is_set():
-			ssid, ip = _wifi_ssid(), _wifi_ipv4()
-			# keep the last real network while the laptop is on the board's config AP
-			if ssid and ssid != AP_SSID and ip and not ip.startswith(AP_PREFIX):
-				self.ssid, self.ip, self.updated_at = ssid, ip, time.time()
+			if _hotspot_ip():
+				# The board joins the laptop's hotspot: give it the hotspot name and 192.168.137.1
+				hotspot_ssid = hotspot_ssid or _hotspot_ssid()
+				self.ssid, self.ip, self.updated_at = hotspot_ssid, HOTSPOT_IP, time.time()
+			else:
+				hotspot_ssid = ""
+				ssid, ip = _wifi_ssid(), _wifi_ipv4()
+				# keep the last real network while the laptop is on the board's config AP
+				if ssid and ssid != AP_SSID and ip and not ip.startswith(AP_PREFIX):
+					self.ssid, self.ip, self.updated_at = ssid, ip, time.time()
 			self._stop.wait(5)
 
 	@staticmethod

@@ -11,7 +11,9 @@ venv/
 
 # PlatformIO
 .pio/
-.vscode/
+# VS Code: keep only the shared build task (Ctrl+Shift+B starts broker, HEAR API, web, gateway)
+.vscode/*
+!.vscode/tasks.json
 
 # Node / frontend build
 node_modules/

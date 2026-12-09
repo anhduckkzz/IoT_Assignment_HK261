@@ -1,0 +1,121 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "HEAR: broker",
+      "type": "shell",
+      "command": "python gateway/broker/broker.py",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "hear",
+        "clear": false
+      }
+    },
+    {
+      "label": "HEAR: HEAR API",
+      "type": "shell",
+      "command": "python api_server.py",
+      "options": {
+        "cwd": "${workspaceFolder}/ai/HEAR"
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "hear",
+        "clear": false
+      }
+    },
+    {
+      "label": "HEAR: web app",
+      "type": "shell",
+      "command": "npm install; npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder}/webapp/frontend"
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "hear",
+        "clear": false
+      }
+    },
+    {
+      "label": "HEAR: gateway",
+      "type": "shell",
+      "command": "python coreiot/coreiot_gateway.py",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "hear",
+        "clear": false
+      }
+    },
+    {
+      "label": "HEAR: replay (no board)",
+      "type": "shell",
+      "command": "python ai/ml/replay_telemetry.py",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "hear",
+        "clear": false
+      }
+    },
+    {
+      "label": "HEAR: start web",
+      "dependsOn": [
+        "HEAR: broker",
+        "HEAR: HEAR API",
+        "HEAR: web app"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "HEAR: start web + gateway",
+      "dependsOn": [
+        "HEAR: broker",
+        "HEAR: HEAR API",
+        "HEAR: web app",
+        "HEAR: gateway"
+      ],
+      "dependsOrder": "parallel",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "HEAR: start web + replay",
+      "dependsOn": [
+        "HEAR: broker",
+        "HEAR: HEAR API",
+        "HEAR: web app",
+        "HEAR: replay (no board)"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    }
+  ]
+}
